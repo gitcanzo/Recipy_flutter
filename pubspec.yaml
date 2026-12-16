@@ -79,9 +79,6 @@ flutter_launcher_icons:
   image_path: "assets/images/app_icon.png"
   adaptive_icon_background: "#f4f6ee"
   adaptive_icon_foreground: "assets/images/app_icon.png"
-  macos:
-    generate: true
-    image_path: "assets/images/app_icon.png"
   windows:
     generate: true
     image_path: "assets/images/app_icon.png"

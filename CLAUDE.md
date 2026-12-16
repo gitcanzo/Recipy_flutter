@@ -1,0 +1,90 @@
+# Recipy
+
+A personal recipe manager. All data is stored locally on the device: no accounts, no cloud. Recipes are shared by exchanging `.recipy` files. The UI is in English and Italian.
+
+**Decisions and the reasons for them are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).** Read it before proposing changes to the architecture or platforms. Add an entry there whenever a decision is made or changed, and keep this file up to date when the code structure, commands or conventions change.
+
+## Platforms
+
+- **Android:** the main target, API 28 and up.
+- **Windows:** secondary target.
+- **Linux:** planned but not set up yet. There is no `linux/` folder. To add it, run `flutter create --platforms=linux .`. Linux builds must be done on a Linux machine.
+- **iOS and macOS:** dropped in December 2026, because building on a Mac every time was too much hassle. Their folders were deleted and can be recovered from git history if ever needed. Don't add iOS/macOS-specific code.
+
+## Commands
+
+```sh
+flutter pub get
+flutter analyze                  # keep this clean
+flutter run -d windows           # or: flutter run -d <android-device-id>
+flutter build apk --release
+flutter build windows --release
+flutter gen-l10n                 # after editing lib/l10n/*.arb (also runs on build: `generate: true`)
+dart run flutter_launcher_icons  # after changing assets/images/app_icon.png
+dart run flutter_native_splash:create
+```
+
+## Architecture
+
+Code is grouped by feature. Inside each feature there are three layers: `data/` (services and repositories), `domain/` (plain models) and `presentation/` (screens and widgets).
+
+```
+lib/
+  main.dart                    sqflite FFI setup on desktop, ProviderScope, MaterialApp.router
+  sharing_handler_android.dart receives .recipy files opened from other apps (Android only)
+  sharing_handler_stub.dart    does nothing; used on other platforms through a conditional import
+  core/router/app_router.dart  go_router routes (AppRoutes holds the path constants)
+  core/theme/                  AppTheme and RecipyColors (follows BRAND.md)
+  features/recipes/
+    domain/                    Recipe, IngredientGroup: immutable, with copyWith and SQLite/JSON conversion
+    data/recipe_repository.dart  SQLite database and the Riverpod list provider
+    data/share_import_service.dart  .recipy export/import (save to device or share sheet)
+    data/pdf_service.dart      PDF of one recipe or the whole recipe book
+    data/view_mode_provider.dart  grid or list view, saved in shared_preferences
+    presentation/              list, detail and edit screens, card and list-tile widgets
+  features/url_import/         import a recipe from a web page
+  shared/                      image compression helper, empty-state and loading screens
+  l10n/                        app_en.arb (template) and app_it.arb, plus generated Dart
+```
+
+### Key choices and the reasons for them
+
+- **Local-only storage (sqflite, using `sqflite_common_ffi` on desktop).** Cloud sync was dropped for v1 to keep the app simple, so don't add Firebase or any accounts. The database file is `recipy.db` in the app documents folder.
+- **Riverpod for state, go_router for navigation.** Riverpod providers are written by hand (`Provider`, `StateNotifierProvider`). The `riverpod_generator` package is installed but not currently used.
+- **Flutter rather than native Kotlin.** One codebase covers Android, Windows and Linux. A rewrite was considered and rejected in December 2026.
+- **Database schema changes:** raise `version` in `RecipeRepository` and add an `if (oldVersion < N)` step in `onUpgrade`. Never edit `onCreate` alone, or existing users' databases won't be updated.
+- **Ingredient groups** are stored as JSON in the existing `ingredients` column, so no schema change was needed. The decoders also accept the older flat list of strings. Keep that backward compatibility in both `fromSqlite` and `fromJson`.
+
+### Sharing: `.recipy` files
+
+- **The format is a ZIP file** containing `recipes.json` and `images/<file>`. Import also accepts the older plain-JSON files.
+- **Image paths are specific to each device**, so `Recipe.toJson` leaves out `imagePath`, and `id` is ignored on import.
+- **On Android**, intent filters in `AndroidManifest.xml` declare that Recipy opens `.recipy` files and the `application/x-recipy` file type. `sharing_handler_android.dart` uses `receive_sharing_intent` to handle a file whether the app was already running or not. Imported recipes go to `pendingImportProvider`, where the user confirms them.
+- **When Android launches the app from a file**, it passes a `content://` address that go_router can't match. `errorBuilder` sends it to the loading screen instead.
+- **Saving:** on Android, files go to the Downloads folder (`getDownloadsDirectory()`). On desktop, a save dialog opens (`file_picker`).
+
+### Import from a website (`UrlImportService`)
+
+The parsers are tried in this order:
+1. A dedicated parser for GialloZafferano.
+2. Structured recipe data embedded in the page (JSON-LD).
+3. Pattern-matching on the page's HTML.
+
+It's best-effort: pages that build their content with JavaScript can't be parsed. The parsed recipe opens in the edit screen through go_router's `extra` so the user can review it before saving.
+
+### Platform notes
+
+- **Desktop PDFs** are saved under the app support folder and opened in the system's default viewer. Android uses the preview from `Printing.layoutPdf`.
+- **On Windows**, the size and position of the window are saved in the registry (`windows/runner/win32_window.cpp`).
+
+## Conventions
+
+- **Comment thoroughly.** Every class, field and method gets a `///` doc comment, and anything not obvious gets an inline comment explaining what it does and why. This is the user's explicit preference, so keep comments thorough rather than minimal.
+- **All text the user sees goes through `AppLocalizations`.** Add each new string to both `app_en.arb` and `app_it.arb`.
+- **Colours, fonts and styles come from `BRAND.md` / `RecipyColors`.** Don't hard-code new colours.
+
+## Known gaps
+
+- `test/widget_test.dart` is a placeholder left over from the Firebase era, and there are no real tests.
+- `flutter analyze` reports an unused `_isSelecting` in `recipe_list_screen.dart`.
+- `README.md` is still the default Flutter template.
