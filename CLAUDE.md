@@ -38,15 +38,16 @@ Always build Android releases split. Flutter adds 2000 to the build number for t
 
 There is no CI: releases are built on the dev PC and uploaded by hand.
 1. Raise `version:` in `pubspec.yaml`, then commit and push.
-2. Run `flutter build apk --release --split-per-abi` and `flutter build windows --release`.
+2. Delete `build/flutter_assets/kernel_blob.bin` if it exists. Then run `flutter build apk --release --split-per-abi` and `flutter build windows --release`.
+   - Why: debug runs (`flutter run`) put this ~100 MB file into `build/flutter_assets/`, a folder that debug and release builds share. `flutter build windows --release` copies that folder into the release without removing the stale file, which made the Windows release 141 MB instead of 41 MB.
+   - `flutter clean` also works, but then the next build starts from scratch and takes longer.
 3. Rename the files to follow the naming pattern and upload them:
    ```sh
    gh release create vX.Y.Z --target master --title vX.Y.Z --notes-file notes.md \
      recipy-X.Y.Z-android-arm64.apk recipy-X.Y.Z-windows-x64.zip
    ```
    - The APK is a copy of `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. Flutter's own APK file names can't be changed without breaking `flutter build`, so rename the copy.
-   - The zip contains everything in `build/windows/x64/runner/Release/`.
-4. Check that `build/windows/x64/runner/Release/data/flutter_assets/` contains no `kernel_blob.bin`. It's a ~100 MB leftover from debug builds that release builds don't clean up. Delete it, or the Release folder, before zipping.
+   - The zip contains everything in `build/windows/x64/runner/Release/`. Check first that it has no `kernel_blob.bin`; the folder should be about 41 MB.
 
 ## Architecture
 
