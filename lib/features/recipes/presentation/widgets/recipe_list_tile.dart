@@ -48,8 +48,10 @@ class RecipeListTile extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             onLongPress: onLongPress,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: SizedBox(
+              height: 64,
+              child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
                   Expanded(
@@ -96,6 +98,7 @@ class RecipeListTile extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
 
         // Thin divider at the bottom of each row, matching standard list UX.
