@@ -32,6 +32,22 @@ dart run flutter_native_splash:create
 
 Installing the wrong one fails with an "app not installed" error; it can't install and then misbehave.
 
+Always build Android releases split. Flutter adds 2000 to the build number for the `arm64` APK, so 0.3.0+6 is installed as build 2006. A later all-in-one APK, built without `--split-per-abi`, would have a *lower* build number and couldn't be installed as an update.
+
+### Releasing
+
+There is no CI: releases are built on the dev PC and uploaded by hand.
+1. Raise `version:` in `pubspec.yaml`, then commit and push.
+2. Run `flutter build apk --release --split-per-abi` and `flutter build windows --release`.
+3. Rename the files to follow the naming pattern and upload them:
+   ```sh
+   gh release create vX.Y.Z --target master --title vX.Y.Z --notes-file notes.md \
+     recipy-X.Y.Z-android-arm64.apk recipy-X.Y.Z-windows-x64.zip
+   ```
+   - The APK is a copy of `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. Flutter's own APK file names can't be changed without breaking `flutter build`, so rename the copy.
+   - The zip contains everything in `build/windows/x64/runner/Release/`.
+4. Check that `build/windows/x64/runner/Release/data/flutter_assets/` contains no `kernel_blob.bin`. It's a ~100 MB leftover from debug builds that release builds don't clean up. Delete it, or the Release folder, before zipping.
+
 ## Architecture
 
 Code is grouped by feature. Inside each feature there are three layers: `data/` (services and repositories), `domain/` (plain models) and `presentation/` (screens and widgets).
