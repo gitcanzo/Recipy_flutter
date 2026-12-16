@@ -100,6 +100,14 @@ The parsers are tried in this order:
 
 It's best-effort: pages that build their content with JavaScript can't be parsed. Addresses typed without a scheme get `https://` added. A page whose server doesn't say which text encoding it uses is read as UTF-8 (`decodeBody`). The parsed recipe opens in the edit screen through go_router's `extra` so the user can review it before saving.
 
+### UI notes
+
+- **Typing suggestions** live in `shared/widgets/suggestion_field.dart` and are drawn from all saved recipes. They start after 3 characters (`kSuggestionMinChars`).
+  - Tags: `suggestionsFor()` matches anywhere in the tag, ignoring case.
+  - Ingredients: `ingredientCompletions()` completes only the word being typed, with ingredient names that stop before the first number. Words containing digits never trigger suggestions, and the user's own quantity is kept.
+- **Photo sizing:** the recipe photo's height follows its shape, both in the app header (`_headerHeight` in the detail screen, at least 260 px and at most 60% of the screen) and in PDFs (`PdfService._buildPhoto`). A fixed-height wide box cropped portrait photos into a thin, zoomed-in strip.
+- **PDF table of contents:** long titles are shortened with "…" (`PdfService.ellipsize`) so the page number always fits.
+
 ### Platform notes
 
 - **Storage clean-up on Android** (`shared/utils/storage_cleanup.dart`): on every start the app deletes cache files more than 1 hour old (share-sheet files, photo and file copies made by plugins) and everything in the app's private Downloads folder, which only held exports saved by older versions. This is Android-only, because on Windows the temporary folder is the system-wide `%TEMP%`.

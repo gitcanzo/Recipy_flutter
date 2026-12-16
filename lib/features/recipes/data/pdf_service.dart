@@ -188,16 +188,8 @@ class PdfService {
             // the image has no explicit finite width.  Using pw.Container with
             // a BoxDecoration borderRadius achieves the same rounded-corner
             // effect without triggering the clip geometry calculation.
-            pw.Container(
-              height: 200,
-              decoration: pw.BoxDecoration(
-                borderRadius: pw.BorderRadius.circular(8),
-                image: pw.DecorationImage(
-                  image: coverImage,
-                  fit: pw.BoxFit.cover,
-                ),
-              ),
-            ),
+            _buildPhoto(coverImage,
+                minHeight: 200, maxHeight: 380, radius: 8),
             pw.SizedBox(height: 16),
           ],
 
@@ -416,16 +408,7 @@ class PdfService {
       pw.SizedBox(height: 10),
 
       if (coverImage != null) ...[
-        pw.Container(
-          height: 160,
-          decoration: pw.BoxDecoration(
-            borderRadius: pw.BorderRadius.circular(6),
-            image: pw.DecorationImage(
-              image: coverImage,
-              fit: pw.BoxFit.cover,
-            ),
-          ),
-        ),
+        _buildPhoto(coverImage, minHeight: 160, maxHeight: 300, radius: 6),
         pw.SizedBox(height: 10),
       ],
 
@@ -588,23 +571,40 @@ class PdfService {
                           font: fontBold, fontSize: 11, color: _green),
                     ),
                   ),
-                  // Recipe title — does not expand; dots fill the gap
-                  pw.Text(recipe.title,
-                      style: pw.TextStyle(
-                          font: font, fontSize: 11, color: _green)),
-                  pw.SizedBox(width: 6),
-                  // Dot leader filling available space
+                  // Recipe title followed by a dot leader. The title is
+                  // shortened with "…" when it would leave less than a short
+                  // dot leader, so a very long title can no longer push the
+                  // page number off the line.
                   pw.Expanded(
-                    child: pw.Text(
-                      '.' * 120,
-                      maxLines: 1,
-                      overflow: pw.TextOverflow.clip,
-                      style: pw.TextStyle(
-                          font: font,
-                          fontSize: 11,
-                          color: _textGrey,
-                          letterSpacing: 1.5),
-                    ),
+                    child: pw.LayoutBuilder(builder: (ctx, constraints) {
+                      const minLeaderWidth = 24.0;
+                      final maxTitleWidth =
+                          (constraints?.maxWidth ?? double.infinity) -
+                              6 -
+                              minLeaderWidth;
+                      final title = ellipsize(recipe.title, maxTitleWidth,
+                          font.getFont(ctx), 11);
+                      return pw.Row(children: [
+                        pw.Text(title,
+                            maxLines: 1,
+                            style: pw.TextStyle(
+                                font: font, fontSize: 11, color: _green)),
+                        pw.SizedBox(width: 6),
+                        // Dot leader filling the remaining space.
+                        pw.Expanded(
+                          child: pw.Text(
+                            '.' * 120,
+                            maxLines: 1,
+                            overflow: pw.TextOverflow.clip,
+                            style: pw.TextStyle(
+                                font: font,
+                                fontSize: 11,
+                                color: _textGrey,
+                                letterSpacing: 1.5),
+                          ),
+                        ),
+                      ]);
+                    }),
                   ),
                   pw.SizedBox(width: 6),
                   // Page number pre-computed in pass 1
@@ -840,6 +840,67 @@ class PdfService {
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
+
+  /// A full-width recipe photo whose height follows the photo's shape.
+  ///
+  /// The photo box used to have a fixed height (200 or 160 pt) across the
+  /// full page width, a very wide strip, so `BoxFit.cover` cropped portrait
+  /// (vertical) photos to a thin band from their middle and they looked
+  /// heavily zoomed in. Now the height is the page width ÷ the photo's aspect
+  /// ratio, kept between [minHeight] (landscape photos look as before) and
+  /// [maxHeight] (so a tall photo doesn't take the whole page; very tall
+  /// photos are still cropped a little).
+  ///
+  /// Uses pw.Container with a rounded BoxDecoration rather than
+  /// pw.ClipRRect, which triggers a double.infinity assertion on Android when
+  /// the image has no explicit finite width.
+  pw.Widget _buildPhoto(
+    pw.ImageProvider image, {
+    required double minHeight,
+    required double maxHeight,
+    required double radius,
+  }) {
+    return pw.LayoutBuilder(builder: (ctx, constraints) {
+      final boxWidth = constraints?.maxWidth ?? double.infinity;
+      // width/height already account for the photo's EXIF rotation.
+      final w = image.width;
+      final h = image.height;
+      var height = minHeight;
+      if (boxWidth.isFinite && w != null && h != null && w > 0 && h > 0) {
+        height = (boxWidth * h / w).clamp(minHeight, maxHeight);
+      }
+      return pw.Container(
+        height: height,
+        decoration: pw.BoxDecoration(
+          borderRadius: pw.BorderRadius.circular(radius),
+          image: pw.DecorationImage(image: image, fit: pw.BoxFit.cover),
+        ),
+      );
+    });
+  }
+
+  /// Shortens [text] with a trailing "…" so it is at most [maxWidth] points
+  /// wide in [font] at [fontSize]. Returns [text] unchanged if it fits.
+  ///
+  /// The pdf package can clip text but has no "…" overflow of its own, so
+  /// the width is measured with the font's real glyph metrics. Characters
+  /// the font has no glyph for (e.g. emoji) count as zero width.
+  @visibleForTesting
+  static String ellipsize(
+      String text, double maxWidth, PdfFont font, double fontSize) {
+    double widthOf(String s) =>
+        font.stringMetrics(s).advanceWidth * fontSize;
+    if (!maxWidth.isFinite || widthOf(text) <= maxWidth) return text;
+    // Work on runes (whole characters) so emoji aren't split in half.
+    final chars = text.runes.toList();
+    var end = chars.length;
+    while (end > 0 &&
+        widthOf('${String.fromCharCodes(chars.take(end)).trimRight()}…') >
+            maxWidth) {
+      end--;
+    }
+    return '${String.fromCharCodes(chars.take(end)).trimRight()}…';
+  }
 
   /// Loads a recipe image from [path] and returns a [pw.ImageProvider], or
   /// null if no path is set or the file no longer exists on disk.

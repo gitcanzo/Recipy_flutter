@@ -6,6 +6,14 @@ Each entry says what was decided, why, and what it means for future work.
 
 ---
 
+## 2026-12-17: Ingredient suggestions complete the last word; no list of units
+
+**Decision:** while typing an ingredient, suggestions complete only the word being typed, from 3 letters. Words containing digits never trigger them. Everything typed before that word, such as the quantity and unit, is kept as typed. Suggested names stop before the first number in the other recipe's line.
+
+**Why:** matching whole lines made quantities like "200" match unrelated recipes, and picking a suggestion overwrote the user's own quantity. A list of units to ignore (grammi, cucchiai, cups…) was considered and rejected: it would never be complete, and it would have to be maintained in two languages. The only side effect without it is a brief suggestion while typing a unit of 3 or more letters (for example "gra…" on the way to "grammi"), which disappears at the next space.
+
+**Consequences:** add a unit list only if that side effect turns out to bother the user in practice.
+
 ## 2026-12-17: Clean the app's cache and private Downloads on start (Android), and split release APKs
 
 **Decision:** on every start on Android, the app deletes cache files more than 1 hour old, and everything in its private Downloads folder. Release APKs are built with `--split-per-abi`.

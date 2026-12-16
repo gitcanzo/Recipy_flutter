@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../../../../shared/utils/image_utils.dart';
+import '../../../../shared/widgets/suggestion_field.dart';
 import '../../data/recipe_repository.dart';
 import '../../domain/ingredient_group.dart';
 import '../../domain/recipe.dart';
@@ -771,6 +772,28 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
   /// box (including on the chips area) re-focuses the text input, so the user
   /// can always tap back in to add more tags after interacting elsewhere.
   Widget _buildTagsInput() {
+    // Suggest tags already used in other recipes, minus those already added.
+    final tagPool = _savedRecipes
+        .expand((r) => r.tags)
+        .where((t) => !_tags.any((own) => own.toLowerCase() == t.toLowerCase()));
+    // The whole chip box is passed as the field so the suggestion dropdown is
+    // as wide as the box, not as narrow as the inline text input.
+    return SuggestionField(
+      controller: _tagInputController,
+      focusNode: _tagFocusNode,
+      suggest: (text) => suggestionsFor(text, tagPool),
+      onSelected: _commitTag,
+      child: _buildTagsBox(),
+    );
+  }
+
+  /// All saved recipes, used as the source of tag and ingredient suggestions.
+  /// Empty while the list is still loading.
+  List<Recipe> get _savedRecipes =>
+      ref.watch(recipeListProvider).valueOrNull ?? const [];
+
+  /// The visible tags box: chips plus the inline text input.
+  Widget _buildTagsBox() {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _tagFocusNode.requestFocus,
@@ -839,6 +862,9 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
   /// Builds the groups editor: a reorderable list of [_GroupCard]s followed
   /// by an "+ Add group" button.
   Widget _buildGroupsEditor() {
+    // Every ingredient line of every saved recipe, offered as suggestions.
+    final ingredientPool =
+        _savedRecipes.expand((r) => r.ingredients).toList();
     return Column(
       children: [
         ReorderableListView(
@@ -855,6 +881,7 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
                 entry: _groupEntries[gi],
                 groupIndex: gi,
                 totalGroups: _groupEntries.length,
+                ingredientPool: ingredientPool,
                 onAddItem: () => _addItem(gi),
                 onRemoveItem: (ii) => _removeItem(gi, ii),
                 onItemReorder: (oi, ni) => _onItemReorder(gi, oi, ni),
@@ -1015,6 +1042,9 @@ class _GroupCard extends StatelessWidget {
   final _GroupEntry entry;
   final int groupIndex;
   final int totalGroups;
+
+  /// Ingredient lines from saved recipes, suggested while typing an item.
+  final List<String> ingredientPool;
   final VoidCallback onAddItem;
   final ValueChanged<int> onRemoveItem;
   final void Function(int oldIndex, int newIndex) onItemReorder;
@@ -1027,6 +1057,7 @@ class _GroupCard extends StatelessWidget {
     required this.entry,
     required this.groupIndex,
     required this.totalGroups,
+    required this.ingredientPool,
     required this.onAddItem,
     required this.onRemoveItem,
     required this.onItemReorder,
@@ -1109,6 +1140,7 @@ class _GroupCard extends StatelessWidget {
                     itemEntry: entry.items[ii],
                     itemIndex: ii,
                     totalItems: entry.items.length,
+                    ingredientPool: ingredientPool,
                     onRemove: entry.items.length > 1
                         ? () => onRemoveItem(ii)
                         : null,
@@ -1149,6 +1181,9 @@ class _IngredientItemRow extends StatefulWidget {
   final _ItemEntry itemEntry;
   final int itemIndex;
   final int totalItems;
+
+  /// Ingredient lines from saved recipes, suggested while typing.
+  final List<String> ingredientPool;
   final VoidCallback? onRemove;
 
   const _IngredientItemRow({
@@ -1156,6 +1191,7 @@ class _IngredientItemRow extends StatefulWidget {
     required this.itemEntry,
     required this.itemIndex,
     required this.totalItems,
+    required this.ingredientPool,
     required this.onRemove,
   });
 
@@ -1194,16 +1230,22 @@ class _IngredientItemRowState extends State<_IngredientItemRow> {
             ),
           ),
           Expanded(
-            child: TextField(
+            child: SuggestionField(
               controller: widget.itemEntry.controller,
               focusNode: widget.itemEntry.focusNode,
-              decoration: InputDecoration(
-                hintText: AppLocalizations.of(context)!.ingredientHint,
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+              suggest: (text) =>
+                  ingredientCompletions(text, widget.ingredientPool),
+              child: TextField(
+                controller: widget.itemEntry.controller,
+                focusNode: widget.itemEntry.focusNode,
+                decoration: InputDecoration(
+                  hintText: AppLocalizations.of(context)!.ingredientHint,
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                ),
+                textCapitalization: TextCapitalization.sentences,
               ),
-              textCapitalization: TextCapitalization.sentences,
             ),
           ),
           IconButton(

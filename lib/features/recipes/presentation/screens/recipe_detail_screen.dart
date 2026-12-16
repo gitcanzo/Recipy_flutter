@@ -301,10 +301,20 @@ class _RecipeDetailBodyState extends State<_RecipeDetailBody> {
   /// switches without waiting for the provider round-trip.
   late bool _isFavourite;
 
+  /// Width ÷ height of the cover photo, or null until it has been read (and
+  /// when there is no photo). Used to size the header to the photo's shape.
+  double? _imageAspect;
+
+  /// The stream and listener reading the photo's size, kept so the listener
+  /// can be removed when the photo changes or the screen closes.
+  ImageStream? _imageStream;
+  ImageStreamListener? _imageListener;
+
   @override
   void initState() {
     super.initState();
     _isFavourite = widget.recipe.isFavourite;
+    _readImageAspect();
   }
 
   @override
@@ -314,6 +324,69 @@ class _RecipeDetailBodyState extends State<_RecipeDetailBody> {
     if (oldWidget.recipe.isFavourite != widget.recipe.isFavourite) {
       _isFavourite = widget.recipe.isFavourite;
     }
+    if (oldWidget.recipe.imagePath != widget.recipe.imagePath) {
+      _readImageAspect();
+    }
+  }
+
+  @override
+  void dispose() {
+    _stopReadingImage();
+    super.dispose();
+  }
+
+  /// Loads the cover photo through Flutter's image cache (the same entry the
+  /// header's [Image.file] uses, so it is only decoded once) and stores its
+  /// aspect ratio in [_imageAspect].
+  void _readImageAspect() {
+    _stopReadingImage();
+    _imageAspect = null;
+    if (widget.recipe.imagePath.isEmpty) return;
+    final stream = FileImage(File(widget.recipe.imagePath))
+        .resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener(
+      (info, _) {
+        final aspect = info.image.width / info.image.height;
+        // Listeners receive their own copy of the image and must release it.
+        info.dispose();
+        if (mounted) setState(() => _imageAspect = aspect);
+      },
+      // A missing or broken file keeps the default header height; the
+      // header itself already shows a placeholder in that case.
+      onError: (_, _) {},
+    );
+    stream.addListener(listener);
+    _imageStream = stream;
+    _imageListener = listener;
+  }
+
+  /// Removes the listener added by [_readImageAspect], if any.
+  void _stopReadingImage() {
+    if (_imageStream != null && _imageListener != null) {
+      _imageStream!.removeListener(_imageListener!);
+    }
+    _imageStream = null;
+    _imageListener = null;
+  }
+
+  /// Height of the expanded photo header.
+  ///
+  /// The header used to be a fixed 260 px. On a phone that is a wide
+  /// landscape strip, so a portrait (vertical) photo was cropped to a thin
+  /// band from its middle and looked heavily zoomed in. Now the height
+  /// follows the photo's shape (full width ÷ aspect ratio), so most of the
+  /// photo is shown:
+  /// - at least 260 px, so landscape photos and the placeholder look as before;
+  /// - at most 60% of the screen height, so the title and ingredients stay
+  ///   in reach (very tall photos are still cropped a little).
+  double _headerHeight(BuildContext context) {
+    const minHeight = 260.0;
+    final aspect = _imageAspect;
+    if (aspect == null || aspect <= 0) return minHeight;
+    final screen = MediaQuery.sizeOf(context);
+    final maxHeight = screen.height * 0.6;
+    if (maxHeight <= minHeight) return minHeight;
+    return (screen.width / aspect).clamp(minHeight, maxHeight);
   }
 
   /// Convenience getter so sub-builders don't have to write [widget.recipe].
@@ -328,10 +401,11 @@ class _RecipeDetailBodyState extends State<_RecipeDetailBody> {
     return SelectionArea(child: CustomScrollView(
       slivers: [
         // ── Collapsible app bar ───────────────────────────────────────────────
-        // Always expands to 260 px. Shows the recipe photo when available,
-        // falling back to a branded placeholder otherwise.
+        // Expands to a height matching the photo's shape (see _headerHeight).
+        // Shows the recipe photo when available, falling back to a branded
+        // placeholder otherwise.
         SliverAppBar(
-          expandedHeight: 260,
+          expandedHeight: _headerHeight(context),
           pinned: true,
           backgroundColor: RecipyColors.paper,
           foregroundColor: RecipyColors.ink,
