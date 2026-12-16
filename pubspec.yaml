@@ -15,7 +15,6 @@ dependencies:
 
   # State management
   flutter_riverpod: ^2.6.1
-  riverpod_annotation: ^2.6.1
 
   # Navigation
   go_router: ^14.8.1
@@ -42,8 +41,11 @@ dependencies:
   http: ^1.4.0
   html: ^0.15.6
 
-  # Image compression
+  # Image compression: native on Android (flutter_image_compress), pure Dart
+  # on desktop (image), because flutter_image_compress has no Windows/Linux
+  # implementation. `image` is already pulled in by `pdf`.
   flutter_image_compress: ^2.3.0
+  image: ^4.8.0
 
   # ZIP archive for .recipy export/import with images
   archive: ^4.0.9
@@ -52,20 +54,17 @@ dependencies:
   shared_preferences: ^2.3.5
 
   # Utils
-  uuid: ^4.5.1
   intl: ^0.20.2
-  cupertino_icons: ^1.0.8
   google_fonts: ^8.1.0
-  flutter_launcher_icons: ^0.14.4
-  flutter_native_splash: ^2.4.7
   url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  build_runner: ^2.4.15
-  riverpod_generator: ^2.6.5
+  # Asset generators run by hand (see CLAUDE.md); not needed by the app itself.
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.7
 
 flutter:
   uses-material-design: true

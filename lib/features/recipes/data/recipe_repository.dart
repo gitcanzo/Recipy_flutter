@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -45,11 +46,18 @@ class RecipeListNotifier extends StateNotifier<AsyncValue<List<Recipe>>> {
   RecipeListNotifier(this._repo) : super(const AsyncValue.loading()) {
     // Populate the list as soon as the notifier is created.
     _refresh();
+    // Housekeeping once per app start; it never affects the list itself.
+    _repo.deleteUnusedImages();
   }
 
   /// Queries SQLite and emits the result.
+  ///
+  /// Deliberately does NOT switch to [AsyncValue.loading] first: that would
+  /// discard the current list, so the list screen would flash a spinner and
+  /// rebuild from the top (losing the scroll position) after every edit and
+  /// every time the app returns to the foreground. The very first load is
+  /// still shown as loading because the notifier starts in that state.
   Future<void> _refresh() async {
-    state = const AsyncValue.loading();
     try {
       final recipes = await _repo.getAllRecipes();
       state = AsyncValue.data(recipes);
@@ -107,6 +115,18 @@ class RecipeListNotifier extends StateNotifier<AsyncValue<List<Recipe>>> {
 /// The database file is created once inside the app's documents directory and
 /// opened lazily on first access.  All public methods are async.
 class RecipeRepository {
+  /// Creates the repository.
+  ///
+  /// [documentsDirectory] returns the folder holding the database and the
+  /// `recipe_images` folder. It defaults to the app's documents directory;
+  /// tests pass a temporary folder instead.
+  RecipeRepository({
+    this.documentsDirectory = getApplicationDocumentsDirectory,
+  });
+
+  /// Returns the folder holding `recipy.db` and `recipe_images/`.
+  final Future<Directory> Function() documentsDirectory;
+
   /// Cached open database.  Null until the first call to [_db].
   Database? _database;
 
@@ -122,7 +142,7 @@ class RecipeRepository {
   /// in TEXT columns.  This keeps the schema simple without needing junction
   /// tables, which would add complexity without meaningful benefit here.
   Future<Database> _openDb() async {
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await documentsDirectory();
     final dbPath = p.join(dir.path, 'recipy.db');
 
     return openDatabase(
@@ -219,12 +239,18 @@ class RecipeRepository {
   /// Overwrites the row identified by [recipe.id] with the new field values.
   ///
   /// Only [updatedAt] is refreshed; [createdAt] is preserved from the
-  /// original row.
+  /// original row. If the cover photo was replaced or removed, the old photo
+  /// file is deleted from disk afterwards (see [_deleteImageIfUnused]).
   Future<void> updateRecipe(Recipe recipe) async {
     final db = await _db;
+    // Remember the old photo before overwriting the row.
+    final oldImagePath = (await getRecipe(recipe.id))?.imagePath ?? '';
     final map = recipe.toSqlite();
     map['updatedAt'] = DateTime.now().toIso8601String();
     await db.update('recipes', map, where: 'id = ?', whereArgs: [recipe.id]);
+    if (oldImagePath != recipe.imagePath) {
+      await _deleteImageIfUnused(oldImagePath);
+    }
   }
 
   /// Updates only the isFavourite flag for the recipe with [id].
@@ -238,12 +264,90 @@ class RecipeRepository {
     );
   }
 
-  /// Permanently deletes the recipe row with the given [id].
-  ///
-  /// Does NOT delete the associated image file from disk — image cleanup
-  /// must be handled by the caller when needed.
+  /// Permanently deletes the recipe row with the given [id], then deletes its
+  /// cover photo file from disk (see [_deleteImageIfUnused]).
   Future<void> deleteRecipe(int id) async {
     final db = await _db;
+    final imagePath = (await getRecipe(id))?.imagePath ?? '';
     await db.delete('recipes', where: 'id = ?', whereArgs: [id]);
+    await _deleteImageIfUnused(imagePath);
+  }
+
+  /// Deletes the photo at [path] if no recipe refers to it any more.
+  ///
+  /// Called only *after* the database write succeeded, so a failed write
+  /// never leaves a recipe pointing at a missing photo. Two safety checks:
+  /// - the file must be inside the app's own `recipe_images` folder, so a
+  ///   path pointing anywhere else on the device is never touched;
+  /// - no other recipe may still use the same file.
+  ///
+  /// A failure to delete is ignored: a leftover file only wastes space.
+  Future<void> _deleteImageIfUnused(String path) async {
+    if (path.isEmpty) return;
+    final docs = await documentsDirectory();
+    if (!p.isWithin(p.join(docs.path, 'recipe_images'), path)) return;
+    final db = await _db;
+    final stillUsed = Sqflite.firstIntValue(await db.rawQuery(
+        'SELECT COUNT(*) FROM recipes WHERE imagePath = ?', [path]));
+    if ((stillUsed ?? 0) > 0) return;
+    try {
+      await File(path).delete();
+    } on FileSystemException {
+      // Already gone or locked: nothing useful to do.
+    }
+  }
+
+  /// Deletes photo files in `recipe_images/` that no recipe refers to, and
+  /// returns how many were deleted. Run once per app start.
+  ///
+  /// This cleans up photos left behind by:
+  /// - recipes deleted, or photos replaced, before deletion was handled
+  ///   automatically (December 2026);
+  /// - `.recipy` imports the user cancelled, whose photos are unpacked
+  ///   before the confirmation dialog;
+  /// - crashes mid-save or mid-download (e.g. `tmp_*.jpg` files).
+  ///
+  /// Safety rules, because a wrongly deleted photo can't be recovered:
+  /// - files changed within [minAge] are kept, so photos from an import
+  ///   waiting for confirmation, or an edit in progress, are never touched;
+  /// - files are matched to recipes by file name, not full path, so if the
+  ///   documents folder is ever moved (e.g. Windows Documents redirected to
+  ///   OneDrive) the photos are not mistaken for unused ones;
+  /// - if the database holds no recipes at all, nothing is deleted, in case
+  ///   the database was lost and the photos are needed to recover.
+  ///
+  /// Never throws: failures only mean some files stay until the next start.
+  Future<int> deleteUnusedImages({
+    Duration minAge = const Duration(hours: 24),
+  }) async {
+    try {
+      final imagesDir = Directory(
+          p.join((await documentsDirectory()).path, 'recipe_images'));
+      if (!imagesDir.existsSync()) return 0;
+
+      final db = await _db;
+      final rows = await db.rawQuery('SELECT imagePath FROM recipes');
+      if (rows.isEmpty) return 0;
+      final usedNames = {
+        for (final row in rows) p.basename(row['imagePath'] as String? ?? ''),
+      };
+
+      final cutoff = DateTime.now().subtract(minAge);
+      var deleted = 0;
+      for (final entity in imagesDir.listSync()) {
+        if (entity is! File) continue;
+        if (usedNames.contains(p.basename(entity.path))) continue;
+        if (entity.lastModifiedSync().isAfter(cutoff)) continue;
+        try {
+          entity.deleteSync();
+          deleted++;
+        } on FileSystemException {
+          // Locked or already gone: try again next start.
+        }
+      }
+      return deleted;
+    } catch (_) {
+      return 0;
+    }
   }
 }

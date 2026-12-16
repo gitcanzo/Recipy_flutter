@@ -12,6 +12,24 @@ import '../../../../shared/widgets/empty_state.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../l10n/app_localizations.dart';
 
+/// Turns an error thrown while importing a `.recipy` file into a message the
+/// user can understand.
+///
+/// [ShareImportService] signals known problems with [FormatException]s whose
+/// message is a short code; those get a dedicated translated text. Anything
+/// else falls back to the generic "Import failed" text with the raw error.
+/// Shared by the file-picker import here and the Android "open with" handler
+/// (`sharing_handler_android.dart`) so both show the same wording.
+String importErrorMessage(AppLocalizations l10n, Object error) {
+  if (error is FormatException) {
+    if (error.message == 'json_not_recipe_data') return l10n.jsonNotRecipeData;
+    if (error.message == 'json_unrecognised_format') {
+      return l10n.jsonUnrecognisedFormat;
+    }
+  }
+  return l10n.importFailed(error.toString());
+}
+
 /// The main screen of the app: a searchable grid of all locally-stored
 /// recipes with export and import actions.
 ///
@@ -32,8 +50,6 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
 
   /// IDs of currently selected recipes. Non-empty means selection mode is active.
   Set<int> _selectedIds = {};
-
-  bool get _isSelecting => _selectedIds.isNotEmpty;
 
   @override
   void initState() {
@@ -421,13 +437,8 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
       await _confirmAndImport(parsed);
     } catch (e) {
       if (mounted) {
-        final msg = e is FormatException && e.message == 'json_not_recipe_data'
-            ? l10n.jsonNotRecipeData
-            : e is FormatException && e.message == 'json_unrecognised_format'
-                ? l10n.jsonUnrecognisedFormat
-                : l10n.importFailed(e.toString());
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(msg)));
+            .showSnackBar(SnackBar(content: Text(importErrorMessage(l10n, e))));
       }
     }
   }

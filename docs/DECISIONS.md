@@ -6,6 +6,48 @@ Each entry says what was decided, why, and what it means for future work.
 
 ---
 
+## 2026-12-17: Clean the app's cache and private Downloads on start (Android), and split release APKs
+
+**Decision:** on every start on Android, the app deletes cache files more than 1 hour old, and everything in its private Downloads folder. Release APKs are built with `--split-per-abi`.
+
+**Why:** the app used 246 MB on the user's phone:
+- **58 MB app:** the single APK held the code for three processor types. Only one is ever used.
+- **126 MB user data:** mostly old exports saved in the private Downloads folder (see the "save as" decision below), each one containing every recipe photo.
+- **61 MB cache:** temporary share files, and full-size photo copies made by image_picker, that nothing ever deleted.
+
+**Safety:**
+- The user kept their own copy of the exports (sent to themselves on WhatsApp) before the private Downloads folder was cleared.
+- The trade-off was considered and accepted: anyone else with exports saved there by an older version loses them on update, without warning. This was judged acceptable for three reasons. That folder is deleted on uninstall anyway, so it was never a safe backup. Users can't save there any more: since Android 11 the system "save as" dialog doesn't offer `Android/data`. And the app currently has essentially one user. If the app is ever distributed more widely, reconsider showing a warning or moving the files first.
+- The 1-hour rule protects a file that "open with" has just copied into the cache.
+- The cache clean-up must stay Android-only, because on Windows the temporary folder is the system-wide `%TEMP%`.
+
+## 2026-12-17: Save exports through the system "save as" dialog, on Android too
+
+**Decision:** "Save to device" opens the system "save as" dialog on every platform. It no longer writes straight into `getDownloadsDirectory()` on Android.
+
+**Why:** on Android, `getDownloadsDirectory()` returns the app's private folder (`Android/data/com.gcanz.recipy/files/Download`), not the public Downloads folder. File managers hide that folder, and Android deletes it when the app is uninstalled, so a backup saved there disappears exactly when it's needed. The system dialog lets the user choose a visible folder and needs no storage permission. The cost is one extra tap.
+
+**Consequences:** don't write exports directly to a folder on Android. `FilePicker.saveFile` needs `bytes:` there.
+
+## 2026-12-17: Shrink photos on desktop too, in pure Dart
+
+**Decision:** on Windows and Linux, photos are shrunk with the pure-Dart `image` package in a background isolate. Android keeps using `flutter_image_compress`.
+
+**Why:** `flutter_image_compress` has no Windows or Linux version, so saving a recipe with a photo failed on Windows. Simply copying the photo would have worked, but camera photos are several MB each and would fill up the photos folder. `image` was already being installed because the `pdf` package uses it, so this needed no new download. Android keeps the native library because decoding in Dart is noticeably slower on a phone.
+
+**Consequences:** photos are always stored at 1200px or smaller on the longest side, on every platform. Photo files are deleted when nothing uses them any more (see `RecipeRepository._deleteImageIfUnused`).
+
+## 2026-12-17: Clean up unused photos on every app start
+
+**Decision:** on every start, `RecipeRepository.deleteUnusedImages()` deletes photos in `recipe_images/` that no recipe uses.
+
+**Why:** photos removed before automatic deletion was added were still taking up space with nothing pointing to them. Cancelled `.recipy` imports also leave photos behind, because they're unpacked before the confirmation dialog. Running the cleanup on every start, rather than once, handles both, plus anything left by a crash.
+
+**The safety rules, because a deleted photo can't be recovered:**
+- Files changed in the last 24 hours are kept, which protects imports waiting for confirmation and edits in progress.
+- Photos are matched to recipes by file name rather than full path, so moving the documents folder can't make every photo look unused.
+- If the database has no recipes at all, nothing is deleted.
+
 ## 2026-12-16: Project knowledge lives in the repo
 
 **Decision:** decisions and their reasons are kept in this file, which is in git. Stable facts about the code (architecture, commands, conventions) are kept in `CLAUDE.md`. Claude's private memory, stored outside the repo, holds only personal working preferences. The old `.github/copilot-instructions.md` was deleted.

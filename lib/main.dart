@@ -6,6 +6,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'l10n/app_localizations.dart';
+import 'shared/utils/storage_cleanup.dart';
 
 // Conditional import: Android gets the real sharing handler; all other
 // platforms get a no-op stub so receive_sharing_intent is never compiled in.
@@ -41,6 +42,9 @@ class _RecipyAppState extends ConsumerState<RecipyApp> {
     if (defaultTargetPlatform == TargetPlatform.android) {
       initSharingHandler(ref);
     }
+    // Free temporary files and old exports left in the app's private folders
+    // (Android only; does nothing elsewhere). Runs in the background.
+    cleanUpAndroidStorage();
   }
 
   @override

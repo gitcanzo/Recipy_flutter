@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:html/parser.dart' as html_parser;
 import 'package:html/dom.dart';
@@ -47,9 +48,14 @@ class ImportResult {
 class UrlImportService {
   /// Fetches [url] and returns a partially-filled [Recipe] or an error.
   Future<ImportResult> importFromUrl(String url) async {
+    // People often paste addresses without the scheme (e.g. copied from the
+    // browser's address bar as "www.site.it/..."), so assume https.
+    url = url.trim();
+    if (!url.contains('://')) url = 'https://$url';
+
     // Validate that the URL is parseable before making a network request.
     final uri = Uri.tryParse(url);
-    if (uri == null || !uri.hasScheme) {
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
       return const ImportResult.failure('Invalid URL');
     }
 
@@ -69,7 +75,7 @@ class UrlImportService {
           'Page returned HTTP ${response.statusCode}');
     }
 
-    final document = html_parser.parse(response.body);
+    final document = html_parser.parse(decodeBody(response));
 
     // --- Strategy 1: GialloZafferano-specific parser ---
     // Runs before JSON-LD because GZ's JSON-LD provides only a flat ingredient
@@ -80,7 +86,7 @@ class UrlImportService {
     }
 
     // --- Strategy 2: JSON-LD structured data ---
-    final jsonLdResult = _tryJsonLd(document, url);
+    final jsonLdResult = tryJsonLd(document, url);
     if (jsonLdResult != null) return ImportResult.success(jsonLdResult);
 
     // --- Strategy 3: Heuristic HTML scraping ---
@@ -90,6 +96,19 @@ class UrlImportService {
     return const ImportResult.failure(
         'Could not extract recipe data from this page. '
         'Try filling in the details manually.');
+  }
+
+  /// Returns the page text of [response], decoded with the right charset.
+  ///
+  /// `response.body` falls back to Latin-1 when the server's Content-Type
+  /// header names no charset, which garbles UTF-8 pages ("è" becomes "Ã¨").
+  /// Nearly every modern page is UTF-8, so we use that when no charset is
+  /// declared, and trust the header when one is.
+  @visibleForTesting
+  static String decodeBody(http.Response response) {
+    final contentType = response.headers['content-type'] ?? '';
+    if (contentType.toLowerCase().contains('charset=')) return response.body;
+    return utf8.decode(response.bodyBytes, allowMalformed: true);
   }
 
   // ---------------------------------------------------------------------------
@@ -335,7 +354,11 @@ class UrlImportService {
   /// returns a [Recipe] when a block with `@type: Recipe` is found.
   ///
   /// Returns `null` if no suitable block is found or all blocks fail to parse.
-  Recipe? _tryJsonLd(Document document, String sourceUrl) {
+  ///
+  /// Public (but marked for testing only) so the parser can be unit-tested
+  /// against a saved HTML snippet without any network access.
+  @visibleForTesting
+  Recipe? tryJsonLd(Document document, String sourceUrl) {
     final scripts =
         document.querySelectorAll('script[type="application/ld+json"]');
 

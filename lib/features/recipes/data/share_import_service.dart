@@ -85,38 +85,6 @@ class ShareImportService {
   }
 
   // ---------------------------------------------------------------------------
-  // Export — PDF — save to device
-  // ---------------------------------------------------------------------------
-
-  /// Saves [bytes] as a PDF file named [filename].pdf to the Downloads folder
-  /// on Android, or shows a native save dialog on desktop platforms.
-  ///
-  /// Returns the saved file path on success, or null if the user cancelled.
-  Future<String?> savePdfToDevice(String filename, Uint8List bytes) async {
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      // getDownloadsDirectory() uses the correct public Downloads folder on
-      // Android 10+ without requiring WRITE_EXTERNAL_STORAGE. Falls back to
-      // the app's private documents directory if Downloads is unavailable.
-      final base = await getDownloadsDirectory() ??
-          await getApplicationDocumentsDirectory();
-      final file = File(p.join(base.path, '$filename.pdf'));
-      await file.writeAsBytes(bytes, flush: true);
-      return file.path;
-    }
-    // Desktop (macOS, Windows, Linux): show a native save dialog so the user
-    // can choose where to put the file.
-    final savePath = await FilePicker.platform.saveFile(
-      dialogTitle: 'Save PDF',
-      fileName: '$filename.pdf',
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
-    if (savePath == null) return null;
-    await File(savePath).writeAsBytes(bytes, flush: true);
-    return savePath;
-  }
-
-  // ---------------------------------------------------------------------------
   // Export — PDF — share sheet
   // ---------------------------------------------------------------------------
 
@@ -151,15 +119,10 @@ class ShareImportService {
 
   /// Parses raw bytes from a `.recipy` file (ZIP or legacy plain JSON).
   ///
-  /// Called from [pickAndImport] and from the intent-handler in main.dart
+  /// Called from the Android intent handler (`sharing_handler_android.dart`)
   /// when the app is opened by tapping a `.recipy` attachment.
   Future<List<Recipe>> parseBytesFromFile(Uint8List bytes) =>
       _parseBytes(bytes);
-
-  /// Parses a plain-JSON string (legacy format, no images).
-  ///
-  /// Kept for callers that already have a decoded string.
-  List<Recipe> parseContent(String content) => _parseJsonString(content);
 
   // ---------------------------------------------------------------------------
   // ZIP builder
@@ -302,30 +265,34 @@ class ShareImportService {
   // Private helpers
   // ---------------------------------------------------------------------------
 
+  /// Lets the user choose where to save [bytes] as [filename], then writes it.
+  ///
+  /// Uses the system "save as" dialog on every platform. On Android this is
+  /// the Storage Access Framework picker, so the file lands in a folder the
+  /// user can see (e.g. the public Downloads folder) and survives an app
+  /// uninstall. We deliberately don't use `getDownloadsDirectory()` there:
+  /// on Android it returns the app's *private* download folder
+  /// (`Android/data/<package>/files/Download`), which file managers hide and
+  /// Android deletes on uninstall — losing the user's backups.
+  ///
+  /// Returns the saved path, or null if the user cancelled the dialog.
   Future<String?> _saveBytesToDevice({
     required String filename,
     required Uint8List bytes,
   }) async {
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      // getDownloadsDirectory() uses the correct public Downloads folder on
-      // Android 10+ without requiring WRITE_EXTERNAL_STORAGE. Falls back to
-      // the app's private documents directory if Downloads is unavailable.
-      final base = await getDownloadsDirectory() ??
-          await getApplicationDocumentsDirectory();
-      final file = File(p.join(base.path, filename));
-      await file.writeAsBytes(bytes, flush: true);
-      return file.path;
-    }
-
-    // Desktop: show a native save dialog.
     final savePath = await FilePicker.platform.saveFile(
       dialogTitle: 'Save recipe',
       fileName: filename,
       type: FileType.custom,
       allowedExtensions: ['recipy'],
+      // Required on Android, where file_picker writes the file itself.
+      // Ignored on desktop, which only returns the chosen path.
+      bytes: bytes,
     );
     if (savePath == null) return null;
-    await File(savePath).writeAsBytes(bytes, flush: true);
+    if (!Platform.isAndroid) {
+      await File(savePath).writeAsBytes(bytes, flush: true);
+    }
     return savePath;
   }
 

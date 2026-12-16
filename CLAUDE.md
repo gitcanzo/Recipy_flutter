@@ -16,13 +16,21 @@ A personal recipe manager. All data is stored locally on the device: no accounts
 ```sh
 flutter pub get
 flutter analyze                  # keep this clean
+flutter test                     # data-format and image tests in test/
 flutter run -d windows           # or: flutter run -d <android-device-id>
-flutter build apk --release
+flutter build apk --release --split-per-abi   # install app-arm64-v8a-release.apk on phones (see below)
 flutter build windows --release
 flutter gen-l10n                 # after editing lib/l10n/*.arb (also runs on build: `generate: true`)
 dart run flutter_launcher_icons  # after changing assets/images/app_icon.png
 dart run flutter_native_splash:create
 ```
+
+`--split-per-abi` builds one APK per processor type instead of a single APK containing all three, which makes the installed app about three times smaller. The APKs are:
+- `arm64-v8a`: practically every Android phone made since about 2017, so this is the one to install or share.
+- `armeabi-v7a`: very old 32-bit phones.
+- `x86_64`: emulators and some Chromebooks.
+
+Installing the wrong one fails with an "app not installed" error; it can't install and then misbehave.
 
 ## Architecture
 
@@ -50,7 +58,9 @@ lib/
 ### Key choices and the reasons for them
 
 - **Local-only storage (sqflite, using `sqflite_common_ffi` on desktop).** Cloud sync was dropped for v1 to keep the app simple, so don't add Firebase or any accounts. The database file is `recipy.db` in the app documents folder.
-- **Riverpod for state, go_router for navigation.** Riverpod providers are written by hand (`Provider`, `StateNotifierProvider`). The `riverpod_generator` package is installed but not currently used.
+- **Riverpod for state, go_router for navigation.** Riverpod providers are written by hand (`Provider`, `StateNotifierProvider`); there is no code generation.
+- **Reloading the recipe list never switches back to "loading".** `RecipeListNotifier._refresh` keeps showing the current list until the new one arrives, so the list doesn't flash or lose its scroll position.
+- **Photos** are stored as JPEG files in `<app documents>/recipe_images/`, and only their paths are kept in the database. `compressImage` (`shared/utils/image_utils.dart`) shrinks them to 1200px on the longest side. Android uses `flutter_image_compress`, which is native and fast. Desktop uses the pure-Dart `image` package in a background isolate, because `flutter_image_compress` has no Windows or Linux version. `RecipeRepository` deletes a photo file when its recipe is deleted or the photo is replaced, but only if the file is in `recipe_images/` and no other recipe uses it. On every app start, `deleteUnusedImages()` also removes leftover photos that no recipe uses, for example from cancelled imports or from before automatic deletion existed. It matches photos to recipes by file name, skips files changed in the last 24 hours, and deletes nothing if the database has no recipes.
 - **Flutter rather than native Kotlin.** One codebase covers Android, Windows and Linux. A rewrite was considered and rejected in December 2026.
 - **Database schema changes:** raise `version` in `RecipeRepository` and add an `if (oldVersion < N)` step in `onUpgrade`. Never edit `onCreate` alone, or existing users' databases won't be updated.
 - **Ingredient groups** are stored as JSON in the existing `ingredients` column, so no schema change was needed. The decoders also accept the older flat list of strings. Keep that backward compatibility in both `fromSqlite` and `fromJson`.
@@ -61,7 +71,8 @@ lib/
 - **Image paths are specific to each device**, so `Recipe.toJson` leaves out `imagePath`, and `id` is ignored on import.
 - **On Android**, intent filters in `AndroidManifest.xml` declare that Recipy opens `.recipy` files and the `application/x-recipy` file type. `sharing_handler_android.dart` uses `receive_sharing_intent` to handle a file whether the app was already running or not. Imported recipes go to `pendingImportProvider`, where the user confirms them.
 - **When Android launches the app from a file**, it passes a `content://` address that go_router can't match. `errorBuilder` sends it to the loading screen instead.
-- **Saving:** on Android, files go to the Downloads folder (`getDownloadsDirectory()`). On desktop, a save dialog opens (`file_picker`).
+- **Saving:** every platform uses the system "save as" dialog (`FilePicker.saveFile`). On Android, file_picker writes the bytes itself, so `bytes:` is required. Don't use `getDownloadsDirectory()` on Android: it returns the app's private folder, which is hidden from the user and deleted when the app is uninstalled.
+- **Import errors** are turned into translated messages by `importErrorMessage()` in `recipe_list_screen.dart`, which both the file-picker import and the Android "open with" handler use.
 
 ### Import from a website (`UrlImportService`)
 
@@ -70,9 +81,11 @@ The parsers are tried in this order:
 2. Structured recipe data embedded in the page (JSON-LD).
 3. Pattern-matching on the page's HTML.
 
-It's best-effort: pages that build their content with JavaScript can't be parsed. The parsed recipe opens in the edit screen through go_router's `extra` so the user can review it before saving.
+It's best-effort: pages that build their content with JavaScript can't be parsed. Addresses typed without a scheme get `https://` added. A page whose server doesn't say which text encoding it uses is read as UTF-8 (`decodeBody`). The parsed recipe opens in the edit screen through go_router's `extra` so the user can review it before saving.
 
 ### Platform notes
+
+- **Storage clean-up on Android** (`shared/utils/storage_cleanup.dart`): on every start the app deletes cache files more than 1 hour old (share-sheet files, photo and file copies made by plugins) and everything in the app's private Downloads folder, which only held exports saved by older versions. This is Android-only, because on Windows the temporary folder is the system-wide `%TEMP%`.
 
 - **Desktop PDFs** are saved under the app support folder and opened in the system's default viewer. Android uses the preview from `Printing.layoutPdf`.
 - **On Windows**, the size and position of the window are saved in the registry (`windows/runner/win32_window.cpp`).
@@ -85,6 +98,5 @@ It's best-effort: pages that build their content with JavaScript can't be parsed
 
 ## Known gaps
 
-- `test/widget_test.dart` is a placeholder left over from the Firebase era, and there are no real tests.
-- `flutter analyze` reports an unused `_isSelecting` in `recipe_list_screen.dart`.
+- Tests cover the data formats, the JSON-LD parser and photo shrinking on desktop. There are no tests for the screens, or for the GialloZafferano and HTML-pattern parsers.
 - `README.md` is still the default Flutter template.
