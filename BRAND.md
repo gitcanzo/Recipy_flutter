@@ -34,6 +34,21 @@ class RecipyColors {
 }
 ```
 
+### Dark palette
+
+The dark theme keeps the sage-green character on green-black backgrounds. `accent` is unchanged, and light text on the accent (buttons, FAB, selected chips) stays `paperHi`. In the app these values live in `RecipyPalette.dark` (`lib/core/theme/recipy_colors.dart`) and are read with `context.palette`.
+
+| Name | Light | Dark | Used for |
+|---|---|---|---|
+| paper | `#F4F6EE` | `#111915` | page and app bar background |
+| paperHi | `#FBFCF4` | `#1A241E` | input fills |
+| surface | `#FFFFFF` | `#1C2720` | cards |
+| ink | `#0F1F18` | `#E3EBDE` | primary text |
+| inkSoft | `#52685D` | `#A2B4A8` | secondary text, icons |
+| rule | `#DEE5D2` | `#33433A` | dividers, borders |
+| soft | `#E1ECCB` | `#2A3A24` | chips, placeholders |
+| accent2 | `#3C5B22` | `#B4D392` | headings, text on soft |
+
 ## 2. ThemeData
 
 `lib/theme/recipy_theme.dart`:

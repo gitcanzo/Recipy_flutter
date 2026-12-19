@@ -69,9 +69,10 @@ lib/
   sharing_handler_android.dart receives .recipy files opened from other apps (Android only)
   sharing_handler_stub.dart    does nothing; used on other platforms through a conditional import
   core/router/app_router.dart  go_router routes (AppRoutes holds the path constants)
-  core/theme/                  AppTheme and RecipyColors (follows BRAND.md)
+  core/theme/                  AppTheme (light + dark), RecipyColors / RecipyPalette (follows BRAND.md), theme_mode_provider
   features/recipes/
     domain/                    Recipe, IngredientGroup: immutable, with copyWith and SQLite/JSON conversion
+                               tags.dart: tag rules (capital first letter, no case duplicates)
     data/recipe_repository.dart  SQLite database and the Riverpod list provider
     data/share_import_service.dart  .recipy export/import (save to device or share sheet)
     data/pdf_service.dart      PDF of one recipe or the whole recipe book
@@ -87,7 +88,7 @@ lib/
 - **Local-only storage (sqflite, using `sqflite_common_ffi` on desktop).** Cloud sync was dropped for v1 to keep the app simple, so don't add Firebase or any accounts. The database file is `recipy.db` in the app documents folder.
 - **Riverpod for state, go_router for navigation.** Riverpod providers are written by hand (`Provider`, `StateNotifierProvider`); there is no code generation.
 - **Reloading the recipe list never switches back to "loading".** `RecipeListNotifier._refresh` keeps showing the current list until the new one arrives, so the list doesn't flash or lose its scroll position.
-- **Photos** are stored as JPEG files in `<app documents>/recipe_images/`, and only their paths are kept in the database. `compressImage` (`shared/utils/image_utils.dart`) shrinks them to 1200px on the longest side. Android uses `flutter_image_compress`, which is native and fast. Desktop uses the pure-Dart `image` package in a background isolate, because `flutter_image_compress` has no Windows or Linux version. `RecipeRepository` deletes a photo file when its recipe is deleted or the photo is replaced, but only if the file is in `recipe_images/` and no other recipe uses it. On every app start, `deleteUnusedImages()` also removes leftover photos that no recipe uses, for example from cancelled imports or from before automatic deletion existed. It matches photos to recipes by file name, skips files changed in the last 24 hours, and deletes nothing if the database has no recipes.
+- **Photos** are stored as JPEG files in `<app documents>/recipe_images/`, and only their paths are kept in the database. `compressImage` (`shared/utils/image_utils.dart`) shrinks them to 1200px on the longest side. Android uses `flutter_image_compress`, which is native and fast. Its `minWidth`/`minHeight` cap the *shorter* side, so `compressImage` first reads the photo's size (`ui.ImageDescriptor`, header only) and passes the shorter side that makes the longer one 1200 (`shortSideFor`). Desktop uses the pure-Dart `image` package in a background isolate, because `flutter_image_compress` has no Windows or Linux version. `RecipeRepository` deletes a photo file when its recipe is deleted or the photo is replaced, but only if the file is in `recipe_images/` and no other recipe uses it. On every app start, `deleteUnusedImages()` also removes leftover photos that no recipe uses, for example from cancelled imports or from before automatic deletion existed. It matches photos to recipes by file name, skips files changed in the last 24 hours, and deletes nothing if the database has no recipes.
 - **Flutter rather than native Kotlin.** One codebase covers Android, Windows and Linux. A rewrite was considered and rejected in December 2026.
 - **Database schema changes:** raise `version` in `RecipeRepository` and add an `if (oldVersion < N)` step in `onUpgrade`. Never edit `onCreate` alone, or existing users' databases won't be updated. Then add the version you are leaving to `oldSchemas` in `test/database_upgrade_test.dart`, so the upgrade from it is tested too.
 - **Ingredient groups** are stored as JSON in the existing `ingredients` column, so no schema change was needed. The decoders also accept the older flat list of strings. Keep that backward compatibility in both `fromSqlite` and `fromJson`.
@@ -114,10 +115,12 @@ It's best-effort: pages that build their content with JavaScript can't be parsed
 
 - **Search on the recipe list** has scopes (`SearchScope` / `recipeMatches()` in `features/recipes/domain/recipe_search.dart`): All (names, descriptions, ingredients and tags; the default), Name, Ingredients and Tags. They're picked from the chip next to Favourites. In the Tags scope, a scrollable row of every saved tag (`allTags()`) appears under the search bar. It was chosen over a dropdown because Flutter's autocomplete only refreshes its list when the text changes.
 - **Tapping outside a text field** closes the keyboard on every screen, through a root `GestureDetector` in `MaterialApp.router`'s `builder` (`main.dart`).
+- **Tags start with a capital letter** and never repeat ignoring case (`normalizeTags()` in `domain/tags.dart`). This is applied when a tag is confirmed, on save, and on every database write in `RecipeRepository` (so imports follow it too). Database version 4 applied it once to existing tags.
 - **Tag input:** a filled "+" button appears in the tag box while text is typed. A comma or Enter also confirms a tag. (A bare green ✓ icon was tried first, but it read as "tag accepted" rather than as a button.)
 - **App bar wordmark** (`assets/images/wordmark.png`) is cropped to its visible pixels left and right, so with the app bar's standard 16 px title spacing it lines up with the search bar. If the image is ever replaced, crop it the same way, or a see-through margin pushes the logo away from the edge.
 - **List view rows** (`RecipeListTile`) are 84 px tall, with the text centred vertically and a 64 px photo thumbnail on the right (a tinted dish icon when there's no photo). The thumbnail is decoded at a small size (`cacheWidth`) so a long list doesn't load every full-size photo into memory.
 - **Filter chips** on the recipe list (Favourites, search scope, tag row) use their own chip theme (`_filterChipTheme`): off is transparent with a border, on is solid `accent` (the + button's green) with light text; the Favourites heart stays red when on. The app-wide chip theme paints every chip sage, so on and off looked the same.
+- **Dark theme:** an on/off switch at the bottom of the recipe list's ⋮ menu (`themeModeProvider`, saved in shared_preferences as `dark_theme`). It starts light. Both themes are built by `AppTheme._build` from a `RecipyPalette`; see Conventions for how widgets pick colours.
 - **Servings:** ▲/▼ arrows in the field; 0 means "not set" and empties the field.
 
 - **Typing suggestions** live in `shared/widgets/suggestion_field.dart` and are drawn from all saved recipes. They start after 3 characters (`kSuggestionMinChars`).
@@ -137,9 +140,9 @@ It's best-effort: pages that build their content with JavaScript can't be parsed
 
 - **Comment thoroughly.** Every class, field and method gets a `///` doc comment, and anything not obvious gets an inline comment explaining what it does and why. This is the user's explicit preference, so keep comments thorough rather than minimal.
 - **All text the user sees goes through `AppLocalizations`.** Add each new string to both `app_en.arb` and `app_it.arb`.
-- **Colours, fonts and styles come from `BRAND.md` / `RecipyColors`.** Don't hard-code new colours.
+- **Colours, fonts and styles come from `BRAND.md` / `RecipyColors`.** Don't hard-code new colours. There is a light and a dark theme: read backgrounds, text, borders and tints with `context.palette.<name>` (`RecipyPalette`), never `RecipyColors.<name>`, or they stay light in the dark theme. Use `RecipyColors` directly only for `accent`, and `paperHi` as light text on an accent fill; both are the same in both themes. Colours over photos (overlays, the round header buttons) stay fixed on purpose.
 
 ## Known gaps
 
-- Tests cover the data formats, upgrades from every older database version, the JSON-LD parser and photo shrinking on desktop. There are no tests for the screens, or for the GialloZafferano and HTML-pattern parsers.
+- Tests cover the data formats (including `.recipy` ZIP export and import with photos), upgrades from every older database version, the tag rules, the JSON-LD parser, photo shrinking on desktop and the Android photo size request. There are no tests for the screens, or for the GialloZafferano and HTML-pattern parsers.
 - `README.md` is still the default Flutter template.

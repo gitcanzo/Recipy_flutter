@@ -33,6 +33,21 @@ void main() {
     expect(decoded.height, 600);
   });
 
+  // The Android path can't run here, so this checks the size it asks for:
+  // fed through flutter_image_compress's own formula
+  // (scale = max(1, min(w / t, h / t))), the longer side must come out at
+  // 1200. Before the fix a 4032x3024 photo came out 1600x1200.
+  test('Android size request gives 1200px on the longest side', () {
+    for (final (w, h) in [(4032, 3024), (3024, 4032), (8000, 2000), (800, 600)]) {
+      final t = shortSideFor(w, h, 1200);
+      final scale = [1.0, [w / t, h / t].reduce((a, b) => a < b ? a : b)]
+          .reduce((a, b) => a > b ? a : b);
+      final longest = ((w > h ? w : h) / scale).round();
+      expect(longest, (w > h ? w : h) <= 1200 ? (w > h ? w : h) : 1200,
+          reason: '$w x $h');
+    }
+  });
+
   test('small photo is not upscaled', () async {
     final out = await compressImage(
         writePng(400, 800), p.join(tmp.path, 'small.jpg'));

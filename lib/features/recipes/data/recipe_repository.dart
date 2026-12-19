@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import '../domain/recipe.dart';
+import '../domain/tags.dart';
 
 // ---------------------------------------------------------------------------
 // Riverpod providers
@@ -147,7 +150,7 @@ class RecipeRepository {
 
     return openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE recipes (
@@ -177,15 +180,50 @@ class RecipeRepository {
           await db.execute(
               "ALTER TABLE recipes ADD COLUMN isFavourite INTEGER NOT NULL DEFAULT 0");
         }
+        if (oldVersion < 4) {
+          await _capitalizeExistingTags(db);
+        }
       },
     );
   }
+
+  /// Version 4 upgrade: applies the tag rules ([normalizeTags]) to every
+  /// existing recipe, so tags saved before v0.7.0 start with a capital letter
+  /// too, and duplicates that differed only in case are merged.
+  ///
+  /// No schema change: only the JSON in the `tags` column is rewritten, and
+  /// only for rows that actually change. `updatedAt` is left alone, because
+  /// the user didn't edit these recipes. A row whose tags can't be read is
+  /// skipped rather than failing the whole upgrade, which would leave the
+  /// database unopenable.
+  static Future<void> _capitalizeExistingTags(DatabaseExecutor db) async {
+    final rows = await db.query('recipes', columns: ['id', 'tags']);
+    for (final row in rows) {
+      final List<String> tags;
+      try {
+        tags = List<String>.from(
+            jsonDecode(row['tags'] as String? ?? '[]') as List);
+      } catch (_) {
+        continue;
+      }
+      final fixed = normalizeTags(tags);
+      if (listEquals(tags, fixed)) continue;
+      await db.update('recipes', {'tags': jsonEncode(fixed)},
+          where: 'id = ?', whereArgs: [row['id']]);
+    }
+  }
+
+  /// [recipe] as a database row, with the tag rules applied ([normalizeTags]).
+  /// Every write goes through here, so typed, imported and URL-imported tags
+  /// all follow the same rules.
+  static Map<String, dynamic> _rowFor(Recipe recipe) =>
+      recipe.copyWith(tags: normalizeTags(recipe.tags)).toSqlite();
 
   // ---------------------------------------------------------------------------
   // CRUD
   // ---------------------------------------------------------------------------
 
-  /// Returns all recipes ordered by most recently updated first.
+  /// Returns all recipes sorted by title (A to Z, ignoring case).
   Future<List<Recipe>> getAllRecipes() async {
     final db = await _db;
     final rows = await db.rawQuery('SELECT * FROM recipes ORDER BY LOWER(title) ASC');
@@ -210,7 +248,7 @@ class RecipeRepository {
   Future<int> insertRecipe(Recipe recipe) async {
     final db = await _db;
     final now = DateTime.now().toIso8601String();
-    final map = recipe.toSqlite();
+    final map = _rowFor(recipe);
     map
       ..remove('id') // Let SQLite assign the ID.
       ..['createdAt'] = now
@@ -226,7 +264,7 @@ class RecipeRepository {
     final now = DateTime.now().toIso8601String();
     await db.transaction((txn) async {
       for (final recipe in recipes) {
-        final map = recipe.toSqlite();
+        final map = _rowFor(recipe);
         map
           ..remove('id')
           ..['createdAt'] = now
@@ -245,7 +283,7 @@ class RecipeRepository {
     final db = await _db;
     // Remember the old photo before overwriting the row.
     final oldImagePath = (await getRecipe(recipe.id))?.imagePath ?? '';
-    final map = recipe.toSqlite();
+    final map = _rowFor(recipe);
     map['updatedAt'] = DateTime.now().toIso8601String();
     await db.update('recipes', map, where: 'id = ?', whereArgs: [recipe.id]);
     if (oldImagePath != recipe.imagePath) {

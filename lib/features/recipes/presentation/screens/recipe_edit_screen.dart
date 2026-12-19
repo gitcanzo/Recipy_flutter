@@ -10,6 +10,7 @@ import '../../../../shared/widgets/suggestion_field.dart';
 import '../../data/recipe_repository.dart';
 import '../../domain/ingredient_group.dart';
 import '../../domain/recipe.dart';
+import '../../domain/tags.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/recipy_colors.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -213,10 +214,15 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
     }
   }
 
-  /// Seeds all form fields from [recipe] without hitting SQLite.
+  /// Fills every form field from [recipe].
   ///
-  /// Used when the screen is opened from the URL import flow, where the recipe
-  /// has already been parsed but not yet saved.
+  /// Used in both modes, so a new field only has to be added here:
+  /// - edit mode, by [_loadRecipe] after reading the recipe from SQLite;
+  /// - import mode, with the recipe parsed by the URL import, not yet saved.
+  ///
+  /// The favourite flag is not filled in here: an imported recipe should
+  /// never start as a favourite (that is a personal choice of the importer),
+  /// so only [_loadRecipe] copies it.
   void _seedFromRecipe(Recipe recipe) {
     _titleController.text = recipe.title;
     _descriptionController.text = recipe.description;
@@ -227,6 +233,10 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
     _tags = List<String>.from(recipe.tags);
     _notesController.text = recipe.notes;
 
+    // Dispose the empty starting rows from initState before replacing them.
+    for (final g in _groupEntries) {
+      g.dispose();
+    }
     _groupEntries = recipe.ingredientGroups.isNotEmpty
         ? recipe.ingredientGroups
             .map((g) => _GroupEntry(
@@ -236,6 +246,12 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
             .toList()
         : [_GroupEntry(name: '', itemValues: [''])];
 
+    for (final c in _stepControllers) {
+      c.dispose();
+    }
+    for (final f in _stepFocusNodes) {
+      f.dispose();
+    }
     final steps = recipe.steps.isNotEmpty ? recipe.steps : [''];
     _stepControllers =
         steps.map((s) => TextEditingController(text: s)).toList();
@@ -243,11 +259,9 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
 
     _attachDirtyListeners(entries: _groupEntries, steps: _stepControllers);
 
-    // Carry over any image that was downloaded during import.
+    // The photo: the saved one, or one downloaded during the URL import.
     _existingImagePath = recipe.imagePath;
-    // sourceUrl is preserved so the link remains visible after the user saves.
-    // isFavourite is intentionally NOT carried over — an imported recipe should
-    // never start as a favourite; that is a personal preference of the importer.
+    // sourceUrl is kept so the link stays visible after the user saves.
     _sourceUrl = recipe.sourceUrl;
     _originalCreatedAt = recipe.createdAt;
   }
@@ -259,45 +273,8 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
       final recipe =
           await ref.read(recipeRepositoryProvider).getRecipe(widget.recipeId!);
       if (recipe != null && mounted) {
-        _titleController.text = recipe.title;
-        _descriptionController.text = recipe.description;
-        _prepTimeController.text =
-            recipe.prepTimeMinutes > 0 ? '${recipe.prepTimeMinutes}' : '';
-        _servingsController.text =
-            recipe.servings > 0 ? '${recipe.servings}' : '';
-        _tags = List<String>.from(recipe.tags);
-        _notesController.text = recipe.notes;
-
-        // Dispose old entries before replacing.
-        for (final g in _groupEntries) {
-          g.dispose();
-        }
-        _groupEntries = recipe.ingredientGroups.isNotEmpty
-            ? recipe.ingredientGroups
-                .map((g) => _GroupEntry(
-                      name: g.name,
-                      itemValues: g.items.isNotEmpty ? g.items : [''],
-                    ))
-                .toList()
-            : [_GroupEntry(name: '', itemValues: [''])];
-
-        for (final c in _stepControllers) {
-          c.dispose();
-        }
-        for (final f in _stepFocusNodes) {
-          f.dispose();
-        }
-        final steps =
-            recipe.steps.isNotEmpty ? recipe.steps : [''];
-        _stepControllers =
-            steps.map((s) => TextEditingController(text: s)).toList();
-        _stepFocusNodes = steps.map((_) => FocusNode()).toList();
-
-        _existingImagePath = recipe.imagePath;
+        _seedFromRecipe(recipe);
         _isFavourite = recipe.isFavourite;
-        _sourceUrl = recipe.sourceUrl;
-        _originalCreatedAt = recipe.createdAt;
-        _attachDirtyListeners(entries: _groupEntries, steps: _stepControllers);
         // Reset dirty flag — loading existing data is not a user change.
         _isDirty = false;
       }
@@ -400,12 +377,10 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
       }
 
       // Commit any text still in the tag input field (user may not have typed
-      // a comma before saving).
-      final pendingTag = _tagInputController.text.trim();
-      final tags = [
-        ..._tags,
-        if (pendingTag.isNotEmpty) pendingTag,
-      ];
+      // a comma before saving). normalizeTags also capitalises it and drops
+      // it if the same tag is already there in another case ("Pasta" next
+      // to "pasta"), like the + button does.
+      final tags = normalizeTags([..._tags, _tagInputController.text]);
 
       // Read current values from all controllers, drop blank rows/groups.
       final groups = _groupEntries
@@ -796,9 +771,10 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
   // Tags chip-input
   // ---------------------------------------------------------------------------
 
-  /// Trims [text], and adds it as a chip if non-empty and not a duplicate.
+  /// Trims and capitalises [text] (see [capitalizeTag]), and adds it as a
+  /// chip if non-empty and not a duplicate.
   void _commitTag(String text) {
-    final value = text.trim();
+    final value = capitalizeTag(text);
     if (value.isEmpty) return;
     if (_tags.any((t) => t.toLowerCase() == value.toLowerCase())) {
       _tagInputController.clear();
@@ -1091,14 +1067,14 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
       height: 200,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: RecipyColors.soft,
+        color: context.palette.soft,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.add_photo_alternate_outlined,
-              size: 48, color: RecipyColors.inkSoft),
+          Icon(Icons.add_photo_alternate_outlined,
+              size: 48, color: context.palette.inkSoft),
           const SizedBox(height: 8),
           Text(AppLocalizations.of(context)!.addCoverPhoto,
               style: Theme.of(context).textTheme.bodySmall),
@@ -1151,9 +1127,9 @@ class _GroupCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
         decoration: BoxDecoration(
-          color: RecipyColors.surface,
+          color: context.palette.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: RecipyColors.rule),
+          border: Border.all(color: context.palette.rule),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1170,13 +1146,13 @@ class _GroupCard extends StatelessWidget {
                       decoration: InputDecoration(
                         hintText: AppLocalizations.of(context)!.groupNameHint,
                         hintStyle: tt.bodySmall
-                            ?.copyWith(color: RecipyColors.inkSoft),
+                            ?.copyWith(color: context.palette.inkSoft),
                         border: InputBorder.none,
                         isDense: true,
                         contentPadding: EdgeInsets.zero,
                       ),
                       style: tt.titleSmall?.copyWith(
-                        color: RecipyColors.accent2,
+                        color: context.palette.accent2,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1185,7 +1161,7 @@ class _GroupCard extends StatelessWidget {
                     IconButton(
                       icon: const Icon(Icons.close, size: 18),
                       tooltip: AppLocalizations.of(context)!.tooltipRemoveGroup,
-                      color: RecipyColors.inkSoft,
+                      color: context.palette.inkSoft,
                       onPressed: onRemoveGroup,
                       visualDensity: VisualDensity.compact,
                     ),
@@ -1193,17 +1169,17 @@ class _GroupCard extends StatelessWidget {
                   if (totalGroups > 1)
                     ReorderableDragStartListener(
                       index: groupIndex,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: Icon(Icons.drag_indicator,
-                            color: RecipyColors.inkSoft),
+                            color: context.palette.inkSoft),
                       ),
                     ),
                 ],
               ),
             ),
 
-            const Divider(height: 1, color: RecipyColors.rule),
+            Divider(height: 1, color: context.palette.rule),
 
             // ── Item list ─────────────────────────────────────────────────
             ReorderableListView(
@@ -1329,7 +1305,7 @@ class _IngredientItemRowState extends State<_IngredientItemRow> {
           ),
           IconButton(
             icon: const Icon(Icons.remove_circle_outline, size: 18),
-            color: RecipyColors.inkSoft,
+            color: context.palette.inkSoft,
             onPressed: widget.onRemove,
             visualDensity: VisualDensity.compact,
             tooltip: AppLocalizations.of(context)!.tooltipRemoveItem,
@@ -1337,10 +1313,10 @@ class _IngredientItemRowState extends State<_IngredientItemRow> {
           // Per-item drag handle.
           ReorderableDragStartListener(
             index: widget.itemIndex,
-            child: const Padding(
-              padding: EdgeInsets.only(right: 4),
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
               child: Icon(Icons.drag_handle,
-                  color: RecipyColors.inkSoft, size: 20),
+                  color: context.palette.inkSoft, size: 20),
             ),
           ),
         ],
@@ -1429,9 +1405,9 @@ class _StepRowState extends State<_StepRow> {
           // Step drag handle.
           ReorderableDragStartListener(
             index: widget.index,
-            child: const Padding(
-              padding: EdgeInsets.only(top: 12, right: 4),
-              child: Icon(Icons.drag_handle, color: RecipyColors.inkSoft),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12, right: 4),
+              child: Icon(Icons.drag_handle, color: context.palette.inkSoft),
             ),
           ),
         ],

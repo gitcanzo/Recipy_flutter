@@ -12,6 +12,7 @@ import '../widgets/recipe_list_tile.dart';
 import '../../../../shared/widgets/empty_state.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/recipy_colors.dart';
+import '../../../../core/theme/theme_mode_provider.dart';
 import '../../../../l10n/app_localizations.dart';
 
 /// Turns an error thrown while importing a `.recipy` file into a message the
@@ -126,9 +127,11 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
         final service = ref.read(shareImportServiceProvider);
         String? path;
         if (selected.length == 1) {
-          path = await service.saveRecipeToDevice(selected.first);
+          path = await service.saveRecipeToDevice(selected.first,
+              dialogTitle: l10n.saveDialogRecipe);
         } else {
-          path = await service.saveCollectionToDevice(selected);
+          path = await service.saveCollectionToDevice(selected,
+              dialogTitle: l10n.saveDialogCollection);
         }
         if (mounted && path != null) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -269,12 +272,12 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
       side: WidgetStateBorderSide.resolveWith((states) =>
           states.contains(WidgetState.selected)
               ? BorderSide.none
-              : const BorderSide(color: RecipyColors.rule)),
+              : BorderSide(color: context.palette.rule)),
       labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
             color: WidgetStateColor.resolveWith((states) =>
                 states.contains(WidgetState.selected)
                     ? RecipyColors.paperHi
-                    : RecipyColors.inkSoft),
+                    : context.palette.inkSoft),
           ),
     );
   }
@@ -282,7 +285,7 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
   /// Colour for icons inside a filter chip. Chips don't recolour their
   /// avatar by selected state, so it is set by hand to match the label.
   Color _filterIconColor(bool selected) =>
-      selected ? RecipyColors.paperHi : RecipyColors.inkSoft;
+      selected ? RecipyColors.paperHi : context.palette.inkSoft;
 
   /// The chip that chooses the search scope, showing the current one. Tapping
   /// it opens a menu with all scopes.
@@ -340,7 +343,8 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
       saveAction: () async {
         final path = await ref
             .read(shareImportServiceProvider)
-            .saveCollectionToDevice(recipes);
+            .saveCollectionToDevice(recipes,
+                dialogTitle: l10n.saveDialogCollection);
         if (mounted && path != null) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(l10n.savedToDevice(path))),
@@ -719,6 +723,9 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
                         if (value == 'export') _exportAll(recipes);
                         if (value == 'import') _import();
                         if (value == 'pdf') _exportPdfBook(recipes);
+                        if (value == 'theme') {
+                          ref.read(themeModeProvider.notifier).toggle();
+                        }
                       },
                       itemBuilder: (context) => [
                         PopupMenuItem(
@@ -742,6 +749,26 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
                           child: ListTile(
                             leading: const Icon(Icons.menu_book_outlined),
                             title: Text(l10n.printRecipeBook),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                        const PopupMenuDivider(),
+                        // Dark theme on/off. Tapping anywhere on the row
+                        // switches it; the Switch only shows the state.
+                        PopupMenuItem(
+                          value: 'theme',
+                          child: ListTile(
+                            leading: const Icon(Icons.dark_mode_outlined),
+                            title: Text(l10n.darkTheme),
+                            trailing: IgnorePointer(
+                              child: Switch(
+                                value: ref.read(themeModeProvider) ==
+                                    ThemeMode.dark,
+                                // Non-null so it is drawn as enabled; the
+                                // menu item handles the actual tap.
+                                onChanged: (_) {},
+                              ),
+                            ),
                             contentPadding: EdgeInsets.zero,
                           ),
                         ),

@@ -31,12 +31,19 @@ const _schemaV1 = '''
 ''';
 
 /// Every older schema version, mapped to the statements that created it.
-/// Version 2 is version 1 plus the `notes` column (its `onUpgrade` step).
+/// Version 2 is version 1 plus the `notes` column, and version 3 adds
+/// `isFavourite` (their `onUpgrade` steps). Version 4 changed no columns:
+/// it capitalised existing tags.
 const oldSchemas = <int, List<String>>{
   1: [_schemaV1],
   2: [
     _schemaV1,
     "ALTER TABLE recipes ADD COLUMN notes TEXT NOT NULL DEFAULT ''",
+  ],
+  3: [
+    _schemaV1,
+    "ALTER TABLE recipes ADD COLUMN notes TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE recipes ADD COLUMN isFavourite INTEGER NOT NULL DEFAULT 0",
   ],
 };
 
@@ -79,10 +86,13 @@ void main() {
       'steps': '["Boil the pasta","Add the sauce"]',
       'prepTime': 20,
       'servings': 2,
-      'tags': '["pasta","veloce"]',
+      // Lower-case tags, one duplicate differing only in case, and one
+      // already capitalised: as saved before the tag rules (version 4).
+      'tags': '["pasta","Pasta","veloce","Primi piatti"]',
       'imagePath': '/old/docs/recipe_images/pasta.jpg',
       'sourceUrl': 'https://example.com/pasta',
       if (version >= 2) 'notes': 'Use good tomatoes',
+      if (version >= 3) 'isFavourite': 1,
       'createdAt': '2026-05-01T12:00:00.000',
       'updatedAt': '2026-05-02T12:00:00.000',
     });
@@ -110,11 +120,12 @@ void main() {
       expect(pasta.steps, ['Boil the pasta', 'Add the sauce']);
       expect(pasta.prepTimeMinutes, 20);
       expect(pasta.servings, 2);
-      expect(pasta.tags, ['pasta', 'veloce']);
+      // Version 4 upgrade: first letter capitalised, case duplicates merged.
+      expect(pasta.tags, ['Pasta', 'Veloce', 'Primi piatti']);
       expect(pasta.imagePath, '/old/docs/recipe_images/pasta.jpg');
       expect(pasta.sourceUrl, 'https://example.com/pasta');
       expect(pasta.notes, version >= 2 ? 'Use good tomatoes' : '');
-      expect(pasta.isFavourite, isFalse);
+      expect(pasta.isFavourite, version >= 3);
       expect(pasta.createdAt, DateTime.parse('2026-05-01T12:00:00.000'));
 
       final empty = recipes[0];
@@ -125,12 +136,15 @@ void main() {
       // The upgraded database accepts the columns added since.
       // Save first: updateRecipe writes every field, so saving the old copy
       // after setFavourite would reset the flag.
-      await repo.updateRecipe(pasta.copyWith(notes: 'Edited'));
+      // New tags go through the same rules on every write.
+      await repo.updateRecipe(pasta.copyWith(
+          notes: 'Edited', tags: ['dolci', ' Dolci ', 'veloce']));
       await repo.setFavourite(pasta.id, true);
       final updated =
           (await repo.getAllRecipes()).firstWhere((r) => r.id == pasta.id);
       expect(updated.isFavourite, isTrue);
       expect(updated.notes, 'Edited');
+      expect(updated.tags, ['Dolci', 'Veloce']);
       expect(updated.ingredients, ['200 g pasta', '400 g pomodori']);
     });
   }

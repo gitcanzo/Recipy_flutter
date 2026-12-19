@@ -68,6 +68,15 @@ class AppLocalizationsIt extends AppLocalizations {
   String get printRecipeBook => 'Stampa libro di ricette';
 
   @override
+  String get darkTheme => 'Tema scuro';
+
+  @override
+  String get saveDialogRecipe => 'Salva ricetta';
+
+  @override
+  String get saveDialogCollection => 'Salva raccolta di ricette';
+
+  @override
   String get searchHint => 'Cerca ricette o ingredienti…';
 
   @override

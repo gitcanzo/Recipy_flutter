@@ -50,8 +50,8 @@ class PdfLabels {
 /// - [previewBook]   — shows the system print/preview dialog for all recipes.
 ///
 /// The [printing] package's [Printing.layoutPdf] call handles the preview UI,
-/// sharing, and actual printing on every supported platform (Android, iOS,
-/// Windows, macOS, Linux, Web) without any platform-specific code here.
+/// sharing and printing on Android. Desktop (Windows, Linux) opens the PDF
+/// in the system viewer instead (see [isDesktop]).
 class PdfService {
   // ---------------------------------------------------------------------------
   // Brand colours (matching AppTheme seed #31964B — forest green)
@@ -77,15 +77,14 @@ class PdfService {
   /// Returns true on desktop platforms where we open the PDF in the system
   /// viewer instead of using [Printing.layoutPdf].
   bool get isDesktop =>
-      defaultTargetPlatform == TargetPlatform.macOS ||
       defaultTargetPlatform == TargetPlatform.windows ||
       defaultTargetPlatform == TargetPlatform.linux;
 
   /// Generates a PDF for [recipe] and opens it.
   ///
-  /// On mobile/web, uses [Printing.layoutPdf] to show the native print dialog.
-  /// On desktop (macOS, Windows, Linux), saves to a temp file and opens it in
-  /// the default PDF viewer (e.g. Preview on macOS, Adobe/Edge on Windows).
+  /// On Android, uses [Printing.layoutPdf] to show the native print dialog.
+  /// On desktop (Windows, Linux), saves it under the app support folder and
+  /// opens it in the default PDF viewer (e.g. Edge or Adobe on Windows).
   Future<void> previewRecipe(Recipe recipe, {required PdfLabels labels}) async {
     if (isDesktop) {
       final doc = await _buildRecipeDoc(recipe, PdfPageFormat.a4, labels);
@@ -138,9 +137,9 @@ class PdfService {
 
   /// Saves [doc] to a temp file and opens it in the default system PDF viewer.
   Future<void> _openInSystemViewer(pw.Document doc, String name) async {
-    // getTemporaryDirectory() may return a path that doesn't exist yet inside
-    // the macOS sandbox — use getApplicationSupportDirectory() which is always
-    // created for us, then create a 'pdfs' subfolder to keep things tidy.
+    // Use the app's own support folder rather than getTemporaryDirectory(),
+    // which on Windows is the system-wide %TEMP%; a 'pdfs' subfolder keeps
+    // things tidy.
     final base = await getApplicationSupportDirectory();
     final dir = Directory(p.join(base.path, 'pdfs'));
     if (!dir.existsSync()) dir.createSync(recursive: true);

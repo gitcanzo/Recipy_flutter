@@ -171,7 +171,7 @@ class RecipeDetailScreen extends ConsumerWidget {
                 try {
                   final path = await ref
                       .read(shareImportServiceProvider)
-                      .saveRecipeToDevice(recipe);
+                      .saveRecipeToDevice(recipe, dialogTitle: l10n.saveDialogRecipe);
                   if (context.mounted && path != null) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text(l10n.savedToDevice(path))),
@@ -253,12 +253,15 @@ class RecipeDetailScreen extends ConsumerWidget {
   }
 }
 
+/// Icon colour of the round buttons over the photo header. Fixed, not taken
+/// from the theme: the buttons are always a white circle over a photo, so
+/// they need dark icons in the dark theme too.
+const _kOverlayIcon = RecipyColors.ink;
+
 /// Family provider that fetches a single recipe by integer [id] from SQLite.
 ///
 /// Declared at file scope (not inside the widget) so Riverpod caches and
 /// disposes it correctly as the user navigates between screens.
-/// Family provider that fetches a single recipe by integer [id] from SQLite.
-///
 /// Watches [recipeListProvider] so that any write (edit, delete, import)
 /// invalidates this provider and triggers a fresh fetch — ensuring the detail
 /// screen always reflects the latest saved state.
@@ -407,8 +410,8 @@ class _RecipeDetailBodyState extends State<_RecipeDetailBody> {
         SliverAppBar(
           expandedHeight: _headerHeight(context),
           pinned: true,
-          backgroundColor: RecipyColors.paper,
-          foregroundColor: RecipyColors.ink,
+          backgroundColor: context.palette.paper,
+          foregroundColor: context.palette.ink,
           // Suppress the M3 surface tint so the bar stays paper-coloured
           // when scrolled and the hero photo is no longer visible.
           surfaceTintColor: Colors.transparent,
@@ -488,7 +491,7 @@ class _RecipeDetailBodyState extends State<_RecipeDetailBody> {
               if (r.description.isNotEmpty) ...[
                 Text(
                   r.description,
-                  style: tt.bodyMedium?.copyWith(color: RecipyColors.inkSoft),
+                  style: tt.bodyMedium?.copyWith(color: context.palette.inkSoft),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -528,7 +531,7 @@ class _RecipeDetailBodyState extends State<_RecipeDetailBody> {
                             child: Text(
                               group.name,
                               style: tt.titleMedium?.copyWith(
-                                color: RecipyColors.accent2,
+                                color: context.palette.accent2,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -621,15 +624,15 @@ class _RecipeDetailBodyState extends State<_RecipeDetailBody> {
 
   /// Full-bleed placeholder shown in the hero slot when no image is available.
   ///
-  /// Uses [RecipyColors.soft] as a warm tinted background so the empty state
+  /// Uses [RecipyPalette.soft] as a warm tinted background so the empty state
   /// still feels on-brand rather than showing a stark white or grey box.
   Widget _heroPlaceholder() => Container(
-        color: RecipyColors.soft,
+        color: context.palette.soft,
         child: Center(
           child: Icon(
             Icons.image_outlined,
             size: 56,
-            color: RecipyColors.inkSoft,
+            color: context.palette.inkSoft,
           ),
         ),
       );
@@ -649,7 +652,7 @@ class _SoftCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: RecipyColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(18),
         boxShadow: const [
           // Close ambient shadow — subtle lift off the page.
@@ -774,7 +777,7 @@ class _NotesContent extends StatelessWidget {
 
 /// Filled pill chip for numeric metadata (time, servings).
 ///
-/// Uses [RecipyColors.soft] fill with [RecipyColors.accent2] text to sit
+/// Uses [RecipyPalette.soft] fill with [RecipyPalette.accent2] text to sit
 /// harmoniously against the paper background.
 class _MetaChip extends StatelessWidget {
   final IconData icon;
@@ -787,18 +790,18 @@ class _MetaChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: RecipyColors.soft,
+        color: context.palette.soft,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: RecipyColors.accent2),
+          Icon(icon, size: 13, color: context.palette.accent2),
           const SizedBox(width: 5),
           Text(
             label,
             style: tt.bodySmall?.copyWith(
-              color: RecipyColors.accent2,
+              color: context.palette.accent2,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -822,12 +825,12 @@ class _TagChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        border: Border.all(color: RecipyColors.rule),
+        border: Border.all(color: context.palette.rule),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
-        style: tt.bodySmall?.copyWith(color: RecipyColors.inkSoft),
+        style: tt.bodySmall?.copyWith(color: context.palette.inkSoft),
       ),
     );
   }
@@ -947,7 +950,7 @@ class _AppBarAction extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.75),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 18, color: iconColor ?? RecipyColors.ink),
+            child: Icon(icon, size: 18, color: iconColor ?? _kOverlayIcon),
           ),
         ),
       ),

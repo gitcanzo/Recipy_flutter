@@ -1,5 +1,8 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
+import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
@@ -29,11 +32,17 @@ Future<File> compressImage(
     return _compressWithDart(src, jpegPath, maxDimension, minQuality);
   }
 
+  // flutter_image_compress scales by max(1, min(w / minWidth, h / minHeight)),
+  // so it caps the *shorter* side: passing 1200 turned a 4032x3024 photo into
+  // 1600x1200. Passing the shorter side the photo should end up with makes the
+  // longer side land on maxDimension. Both values are equal, so the plugin's
+  // swap of width and height for rotated (EXIF) photos changes nothing.
+  final target = await _targetShortSide(src, maxDimension);
   final result = await FlutterImageCompress.compressAndGetFile(
     src.absolute.path,
     jpegPath,
-    minWidth: maxDimension,
-    minHeight: maxDimension,
+    minWidth: target,
+    minHeight: target,
     quality: minQuality,
     keepExif: false,
     format: CompressFormat.jpeg,
@@ -41,6 +50,33 @@ Future<File> compressImage(
 
   if (result == null) throw Exception('Image compression failed for ${src.path}');
   return File(result.path);
+}
+
+/// Returns how long the shorter side of [src] should be so that its longer
+/// side ends up at most [maxDimension] px. Photos already small enough keep
+/// their size.
+///
+/// Reads only the image header via [ui.ImageDescriptor], without decoding
+/// the pixels, so it is quick even for large camera photos.
+Future<int> _targetShortSide(File src, int maxDimension) async {
+  final buffer = await ui.ImmutableBuffer.fromFilePath(src.path);
+  final descriptor = await ui.ImageDescriptor.encoded(buffer);
+  final width = descriptor.width;
+  final height = descriptor.height;
+  descriptor.dispose();
+  buffer.dispose();
+  return shortSideFor(width, height, maxDimension);
+}
+
+/// The shorter side of a [width] x [height] image after shrinking it so its
+/// longer side is at most [maxDimension]. Split out from [_targetShortSide]
+/// so the arithmetic can be tested without a platform.
+@visibleForTesting
+int shortSideFor(int width, int height, int maxDimension) {
+  final longer = max(width, height);
+  final shorter = min(width, height);
+  if (longer <= maxDimension) return shorter;
+  return (shorter * maxDimension / longer).round();
 }
 
 /// Desktop fallback for [compressImage], using the pure-Dart `image` package.

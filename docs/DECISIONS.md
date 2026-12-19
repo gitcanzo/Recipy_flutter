@@ -6,6 +6,22 @@ Each entry says what was decided, why, and what it means for future work.
 
 ---
 
+## 2026-12-20: Tags always start with a capital letter
+
+**Decision:** every tag is saved with its first letter in upper case, and a recipe never has the same tag twice ignoring case. Existing tags were converted once by database version 4.
+
+**Why:** the user asked for it, and lower-case and capitalised spellings of the same tag ("pasta", "Pasta") showed up as separate entries. Only the first letter changes, so tags like "BBQ" keep their spelling.
+
+**Consequences:** the rule lives in one function (`normalizeTags`), applied on every database write, so typed, imported and URL-imported tags all follow it. The upgrade rewrites only the `tags` JSON of rows that change, leaves `updatedAt` alone, and skips a row whose tags can't be read rather than failing the whole upgrade.
+
+## 2026-12-20: Dark theme as an on/off switch, starting light
+
+**Decision:** a dark theme can be turned on with a switch in the recipe list's ⋮ menu. It is off until the user turns it on; there is no "follow the system" option. Colours that change between themes live in a `RecipyPalette` stored in the theme, read with `context.palette`.
+
+**Why:** the user asked for a dark theme and suggested a switch. Following the system setting by default would have turned the app dark by itself after an update on a phone set to dark mode. A palette in the theme, instead of two sets of constants, lets every widget pick the right colour for the active theme with one lookup, and keeps the brand names (`ink`, `paper`, `soft`…) from BRAND.md.
+
+**Consequences:** new code must read background, text, border and tint colours through `context.palette`; `RecipyColors` constants are only for the accent and for light text on it. A "follow the system" option can be added later as a third choice.
+
 ## 2026-12-19: Every update must keep the user's data working
 
 **Decision:** no release may break the data an older version saved: the database, the photos, the settings or older `.recipy` files. Every change is checked for this before release. The concrete rules are in `CLAUDE.md` ("Rule: every update must keep the user's data working").

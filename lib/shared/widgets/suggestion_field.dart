@@ -138,7 +138,7 @@ class SuggestionField extends StatelessWidget {
       fieldViewBuilder: (context, _, _, _) => child,
       optionsViewBuilder: (context, select, options) => Material(
         elevation: 4,
-        color: RecipyColors.surface,
+        color: context.palette.surface,
         borderRadius: BorderRadius.circular(12),
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
@@ -155,7 +155,7 @@ class SuggestionField extends StatelessWidget {
                   return InkWell(
                     onTap: () => select(option),
                     child: Container(
-                      color: highlighted ? RecipyColors.rule : null,
+                      color: highlighted ? context.palette.rule : null,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 12),
                       child: Text(option),

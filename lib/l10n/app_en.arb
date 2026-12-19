@@ -48,6 +48,12 @@
 
   "printRecipeBook": "Print recipe book",
   "@printRecipeBook": { "description": "Menu item to print/PDF all recipes" },
+  "darkTheme": "Dark theme",
+  "@darkTheme": { "description": "Menu switch that turns the dark theme on or off" },
+  "saveDialogRecipe": "Save recipe",
+  "@saveDialogRecipe": { "description": "Title of the system save dialog when exporting one recipe" },
+  "saveDialogCollection": "Save recipe collection",
+  "@saveDialogCollection": { "description": "Title of the system save dialog when exporting all recipes" },
 
   "searchHint": "Search recipes or ingredients…",
   "@searchHint": { "description": "Hint text inside the search bar" },

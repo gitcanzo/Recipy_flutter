@@ -81,7 +81,7 @@ class _LoadingScreenState extends State<LoadingScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: RecipyColors.paper,
+      backgroundColor: context.palette.paper,
       body: Center(
         child: FadeTransition(
           opacity: _opacity,

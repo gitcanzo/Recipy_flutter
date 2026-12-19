@@ -194,6 +194,24 @@ abstract class AppLocalizations {
   /// **'Print recipe book'**
   String get printRecipeBook;
 
+  /// Menu switch that turns the dark theme on or off
+  ///
+  /// In en, this message translates to:
+  /// **'Dark theme'**
+  String get darkTheme;
+
+  /// Title of the system save dialog when exporting one recipe
+  ///
+  /// In en, this message translates to:
+  /// **'Save recipe'**
+  String get saveDialogRecipe;
+
+  /// Title of the system save dialog when exporting all recipes
+  ///
+  /// In en, this message translates to:
+  /// **'Save recipe collection'**
+  String get saveDialogCollection;
+
   /// Hint text inside the search bar
   ///
   /// In en, this message translates to:

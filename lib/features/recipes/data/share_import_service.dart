@@ -22,18 +22,37 @@ final shareImportServiceProvider =
 /// Legacy plain-JSON `.recipy` files are still accepted on import.
 ///
 /// Export has two modes per operation:
-/// - **Save to device** — writes the file to Downloads (Android) or a save
-///   dialog (desktop).
+/// - **Save to device** — the system "save as" dialog, on every platform
+///   (see [_saveBytesToDevice]).
 /// - **Share** — writes a temp file and opens the system share sheet.
 class ShareImportService {
+  /// Creates the service.
+  ///
+  /// [documentsDirectory] returns the folder whose `recipe_images/` receives
+  /// the photos of imported recipes. It defaults to the app's documents
+  /// directory; tests pass a temporary folder instead.
+  ShareImportService({
+    this.documentsDirectory = getApplicationDocumentsDirectory,
+  });
+
+  /// Returns the folder holding `recipe_images/`.
+  final Future<Directory> Function() documentsDirectory;
+
   // ---------------------------------------------------------------------------
   // Export — single recipe — save to device
   // ---------------------------------------------------------------------------
 
-  Future<String?> saveRecipeToDevice(Recipe recipe) async {
-    final bytes = await _buildZip([recipe]);
+  /// Exports [recipe] as a `.recipy` file through the "save as" dialog, whose
+  /// window title is [dialogTitle]. Returns the saved path, or null if the
+  /// user cancelled.
+  Future<String?> saveRecipeToDevice(
+    Recipe recipe, {
+    required String dialogTitle,
+  }) async {
+    final bytes = await buildZip([recipe]);
     final filename = '${_safeFilename(recipe.title)}.recipy';
-    return _saveBytesToDevice(filename: filename, bytes: bytes);
+    return _saveBytesToDevice(
+        filename: filename, bytes: bytes, dialogTitle: dialogTitle);
   }
 
   // ---------------------------------------------------------------------------
@@ -41,7 +60,7 @@ class ShareImportService {
   // ---------------------------------------------------------------------------
 
   Future<void> shareRecipe(Recipe recipe, {required String shareText}) async {
-    final bytes = await _buildZip([recipe]);
+    final bytes = await buildZip([recipe]);
     final file = await _writeTempBytes(
       filename: '${_safeFilename(recipe.title)}.recipy',
       bytes: bytes,
@@ -57,10 +76,18 @@ class ShareImportService {
   // Export — full collection — save to device
   // ---------------------------------------------------------------------------
 
-  Future<String?> saveCollectionToDevice(List<Recipe> recipes) async {
-    final bytes = await _buildZip(recipes);
+  /// Exports all [recipes] as one `.recipy` file through the "save as"
+  /// dialog, whose window title is [dialogTitle]. Returns the saved path, or
+  /// null if the user cancelled.
+  Future<String?> saveCollectionToDevice(
+    List<Recipe> recipes, {
+    required String dialogTitle,
+  }) async {
+    final bytes = await buildZip(recipes);
     return _saveBytesToDevice(
-        filename: 'recipy_collection.recipy', bytes: bytes);
+        filename: 'recipy_collection.recipy',
+        bytes: bytes,
+        dialogTitle: dialogTitle);
   }
 
   // ---------------------------------------------------------------------------
@@ -72,7 +99,7 @@ class ShareImportService {
     required String subject,
     required String shareText,
   }) async {
-    final bytes = await _buildZip(recipes);
+    final bytes = await buildZip(recipes);
     final file = await _writeTempBytes(
       filename: 'recipy_collection.recipy',
       bytes: bytes,
@@ -129,7 +156,8 @@ class ShareImportService {
   // ---------------------------------------------------------------------------
 
   /// Builds a ZIP archive containing `recipes.json` and all referenced images.
-  Future<Uint8List> _buildZip(List<Recipe> recipes) async {
+  @visibleForTesting
+  Future<Uint8List> buildZip(List<Recipe> recipes) async {
     final archive = Archive();
 
     // Collect image files, deduplicated by absolute path.
@@ -191,7 +219,7 @@ class ShareImportService {
     final archive = ZipDecoder().decodeBytes(bytes);
 
     // Extract images first so paths are available when building recipes.
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await documentsDirectory();
     final imagesDir = Directory(p.join(dir.path, 'recipe_images'));
     if (!imagesDir.existsSync()) imagesDir.createSync(recursive: true);
 
@@ -279,9 +307,10 @@ class ShareImportService {
   Future<String?> _saveBytesToDevice({
     required String filename,
     required Uint8List bytes,
+    required String dialogTitle,
   }) async {
     final savePath = await FilePicker.platform.saveFile(
-      dialogTitle: 'Save recipe',
+      dialogTitle: dialogTitle,
       fileName: filename,
       type: FileType.custom,
       allowedExtensions: ['recipy'],
