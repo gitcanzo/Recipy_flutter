@@ -868,10 +868,16 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
           labelText: AppLocalizations.of(context)!.fieldTags,
           border: const OutlineInputBorder(),
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          // A filled "+" button: a bare green ✓ icon read as "this tag is
+          // valid" rather than as something to press.
           suffixIcon: hasPendingText
-              ? IconButton(
-                  icon: const Icon(Icons.check_circle,
-                      color: RecipyColors.accent),
+              ? IconButton.filled(
+                  icon: const Icon(Icons.add),
+                  style: IconButton.styleFrom(
+                    backgroundColor: RecipyColors.accent,
+                    foregroundColor: RecipyColors.paperHi,
+                  ),
+                  visualDensity: VisualDensity.compact,
                   tooltip: AppLocalizations.of(context)!.tooltipAddTag,
                   onPressed: () => _commitTag(_tagInputController.text),
                 )

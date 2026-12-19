@@ -11,6 +11,7 @@ import '../widgets/recipe_card.dart';
 import '../widgets/recipe_list_tile.dart';
 import '../../../../shared/widgets/empty_state.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/theme/recipy_colors.dart';
 import '../../../../l10n/app_localizations.dart';
 
 /// Turns an error thrown while importing a `.recipy` file into a message the
@@ -250,9 +251,43 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
     );
   }
 
+  /// Chip theme for the filter chips (Favourites, search scope, tag row).
+  ///
+  /// The app-wide chip theme paints every chip sage, which suits plain tag
+  /// chips but made "off" filters look already on, and Material's default
+  /// selected colour is a near-identical sage. Here "off" is transparent with
+  /// a thin border (as in BRAND.md) and "on" is a solid dark-green fill with
+  /// light text, so the state is obvious at a glance.
+  ChipThemeData _filterChipTheme(BuildContext context) {
+    final base = ChipTheme.of(context);
+    return base.copyWith(
+      color: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected)
+              ? RecipyColors.accent2
+              : Colors.transparent),
+      side: WidgetStateBorderSide.resolveWith((states) =>
+          states.contains(WidgetState.selected)
+              ? BorderSide.none
+              : const BorderSide(color: RecipyColors.rule)),
+      labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+            color: WidgetStateColor.resolveWith((states) =>
+                states.contains(WidgetState.selected)
+                    ? RecipyColors.paperHi
+                    : RecipyColors.inkSoft),
+          ),
+    );
+  }
+
+  /// Colour for icons inside a filter chip. Chips don't recolour their
+  /// avatar by selected state, so it is set by hand to match the label.
+  Color _filterIconColor(bool selected) =>
+      selected ? RecipyColors.paperHi : RecipyColors.inkSoft;
+
   /// The chip that chooses the search scope, showing the current one. Tapping
   /// it opens a menu with all scopes.
   Widget _buildScopeChip(AppLocalizations l10n) {
+    // True when the search is narrowed from the default "All" scope.
+    final narrowed = _searchScope != SearchScope.all;
     return PopupMenuButton<SearchScope>(
       tooltip: l10n.searchScopeTooltip,
       initialValue: _searchScope,
@@ -271,13 +306,15 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
       // IgnorePointer: the chip is only a visual; the menu button handles taps.
       child: IgnorePointer(
         child: InputChip(
-          avatar: Icon(_scopeIcon(_searchScope), size: 16),
+          avatar: Icon(_scopeIcon(_searchScope),
+              size: 16, color: _filterIconColor(narrowed)),
           label: Row(mainAxisSize: MainAxisSize.min, children: [
             Text(_scopeLabel(l10n, _searchScope)),
-            const Icon(Icons.arrow_drop_down, size: 18),
+            Icon(Icons.arrow_drop_down,
+                size: 18, color: _filterIconColor(narrowed)),
           ]),
           // Highlighted whenever the search is narrowed from the default.
-          selected: _searchScope != SearchScope.all,
+          selected: narrowed,
           showCheckmark: false,
           onPressed: () {},
         ),
@@ -723,31 +760,37 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: _buildSearchBar(l10n),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: Row(
-                  children: [
-                    FilterChip(
-                      label: Text(l10n.filterFavourites),
-                      avatar: Icon(
-                        _showFavouritesOnly
-                            ? Icons.favorite
-                            : Icons.favorite_border,
-                        size: 16,
-                        color: _showFavouritesOnly ? Colors.red : null,
+              ChipTheme(
+                data: _filterChipTheme(context),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                  child: Row(
+                    children: [
+                      FilterChip(
+                        label: Text(l10n.filterFavourites),
+                        avatar: Icon(
+                          _showFavouritesOnly
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          size: 16,
+                          color: _filterIconColor(_showFavouritesOnly),
+                        ),
+                        selected: _showFavouritesOnly,
+                        showCheckmark: false,
+                        onSelected: (value) =>
+                            setState(() => _showFavouritesOnly = value),
                       ),
-                      selected: _showFavouritesOnly,
-                      showCheckmark: false,
-                      onSelected: (value) =>
-                          setState(() => _showFavouritesOnly = value),
-                    ),
-                    const SizedBox(width: 8),
-                    _buildScopeChip(l10n),
-                  ],
+                      const SizedBox(width: 8),
+                      _buildScopeChip(l10n),
+                    ],
+                  ),
                 ),
               ),
               if (_searchScope == SearchScope.tags)
-                _buildTagRow(recipesAsync.valueOrNull ?? const []),
+                ChipTheme(
+                  data: _filterChipTheme(context),
+                  child: _buildTagRow(recipesAsync.valueOrNull ?? const []),
+                ),
             ],
 
             // Recipe count sub-header
