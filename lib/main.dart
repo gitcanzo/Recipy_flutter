@@ -57,6 +57,19 @@ class _RecipyAppState extends ConsumerState<RecipyApp> {
       themeMode: ThemeMode.light,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
+      // Tapping anywhere outside a text field closes the keyboard and
+      // deselects the field, on every screen. Flutter only does this by itself
+      // for mouse clicks on desktop, not for touches on phones.
+      //
+      // This works because a tap goes to the deepest widget that wants it:
+      // buttons, chips, list items and other text fields still get their own
+      // taps first, so this only fires on "empty" areas. Scrolling is a drag,
+      // not a tap, so it doesn't close the keyboard.
+      builder: (context, child) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+        child: child,
+      ),
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,

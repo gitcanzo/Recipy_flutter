@@ -6,6 +6,7 @@ import '../../data/recipe_repository.dart';
 import '../../data/share_import_service.dart';
 import '../../data/view_mode_provider.dart';
 import '../../domain/recipe.dart';
+import '../../domain/recipe_search.dart';
 import '../widgets/recipe_card.dart';
 import '../widgets/recipe_list_tile.dart';
 import '../../../../shared/widgets/empty_state.dart';
@@ -46,6 +47,9 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
     with WidgetsBindingObserver {
   String _searchQuery = '';
   final _searchController = TextEditingController();
+
+  /// What the search bar looks in; "everything" by default.
+  SearchScope _searchScope = SearchScope.all;
   bool _showFavouritesOnly = false;
 
   /// IDs of currently selected recipes. Non-empty means selection mode is active.
@@ -145,17 +149,140 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
     );
   }
 
-  /// Filters [recipes] by the favourites toggle and search query.
+  /// Filters [recipes] by the favourites toggle and by the search query
+  /// within the chosen [_searchScope] (see [recipeMatches]).
   List<Recipe> _filtered(List<Recipe> recipes) {
-    var result = _showFavouritesOnly ? recipes.where((r) => r.isFavourite).toList() : recipes;
-    if (_searchQuery.isEmpty) return result;
-    final q = _searchQuery.toLowerCase();
-    return result.where((r) {
-      return r.title.toLowerCase().contains(q) ||
-          r.description.toLowerCase().contains(q) ||
-          r.tags.any((t) => t.toLowerCase().contains(q)) ||
-          r.ingredients.any((i) => i.toLowerCase().contains(q));
-    }).toList();
+    return recipes
+        .where((r) => !_showFavouritesOnly || r.isFavourite)
+        .where((r) => recipeMatches(r, _searchQuery, _searchScope))
+        .toList();
+  }
+
+  /// Sets the search text to [query], both in the bar and in the filter.
+  void _setSearchQuery(String query) {
+    _searchController.text = query;
+    setState(() => _searchQuery = query);
+  }
+
+  /// Switches what the search bar looks in. The typed text is kept, so the
+  /// same word can be tried in another scope.
+  void _setSearchScope(SearchScope scope) =>
+      setState(() => _searchScope = scope);
+
+  /// The search bar's hint, describing what the current scope looks in.
+  String _searchHint(AppLocalizations l10n) => switch (_searchScope) {
+        SearchScope.all => l10n.searchHint,
+        SearchScope.name => l10n.searchHintName,
+        SearchScope.ingredients => l10n.searchHintIngredients,
+        SearchScope.tags => l10n.searchHintTags,
+      };
+
+  /// The short name of [scope], shown on the scope chip and in its menu.
+  String _scopeLabel(AppLocalizations l10n, SearchScope scope) =>
+      switch (scope) {
+        SearchScope.all => l10n.searchScopeAll,
+        SearchScope.name => l10n.searchScopeName,
+        SearchScope.ingredients => l10n.searchScopeIngredients,
+        SearchScope.tags => l10n.searchScopeTags,
+      };
+
+  /// Icon for [scope], shown on the scope chip and in its menu.
+  static IconData _scopeIcon(SearchScope scope) => switch (scope) {
+        SearchScope.all => Icons.manage_search,
+        SearchScope.name => Icons.title,
+        SearchScope.ingredients => Icons.egg_outlined,
+        SearchScope.tags => Icons.sell_outlined,
+      };
+
+  /// The search bar; its hint says what the current scope looks in.
+  Widget _buildSearchBar(AppLocalizations l10n) {
+    return SearchBar(
+      controller: _searchController,
+      hintText: _searchHint(l10n),
+      leading: const Icon(Icons.search),
+      trailing: [
+        if (_searchQuery.isNotEmpty)
+          IconButton(
+            icon: const Icon(Icons.clear),
+            onPressed: () => _setSearchQuery(''),
+          ),
+      ],
+      onChanged: (value) => setState(() => _searchQuery = value),
+    );
+  }
+
+  /// In the "Tags" scope: a scrollable row with every saved tag, so the user
+  /// can see what tags exist and filter with one tap. Typing in the search
+  /// bar narrows the row down. Tapping the active tag again clears the filter.
+  ///
+  /// A row of chips was chosen over a dropdown under the search bar: it is
+  /// visible without opening the keyboard, and Flutter's autocomplete only
+  /// refreshes its list when the text changes, so a dropdown of all tags
+  /// would not reliably open on an empty search bar.
+  Widget _buildTagRow(List<Recipe> recipes) {
+    final q = _searchQuery.trim().toLowerCase();
+    final exact = allTags(recipes).any((t) => t.toLowerCase() == q);
+    // Once a tag is picked (query equals a tag), keep showing all tags so the
+    // user can switch to another one directly.
+    final tags = allTags(recipes)
+        .where((t) => exact || t.toLowerCase().contains(q))
+        .toList();
+    if (tags.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        itemCount: tags.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, i) {
+          final tag = tags[i];
+          final active = tag.toLowerCase() == q;
+          return ChoiceChip(
+            label: Text(tag),
+            selected: active,
+            showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            onSelected: (_) => _setSearchQuery(active ? '' : tag),
+          );
+        },
+      ),
+    );
+  }
+
+  /// The chip that chooses the search scope, showing the current one. Tapping
+  /// it opens a menu with all scopes.
+  Widget _buildScopeChip(AppLocalizations l10n) {
+    return PopupMenuButton<SearchScope>(
+      tooltip: l10n.searchScopeTooltip,
+      initialValue: _searchScope,
+      onSelected: _setSearchScope,
+      itemBuilder: (context) => [
+        for (final scope in SearchScope.values)
+          PopupMenuItem(
+            value: scope,
+            child: Row(children: [
+              Icon(_scopeIcon(scope), size: 20),
+              const SizedBox(width: 12),
+              Text(_scopeLabel(l10n, scope)),
+            ]),
+          ),
+      ],
+      // IgnorePointer: the chip is only a visual; the menu button handles taps.
+      child: IgnorePointer(
+        child: InputChip(
+          avatar: Icon(_scopeIcon(_searchScope), size: 16),
+          label: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(_scopeLabel(l10n, _searchScope)),
+            const Icon(Icons.arrow_drop_down, size: 18),
+          ]),
+          // Highlighted whenever the search is narrowed from the default.
+          selected: _searchScope != SearchScope.all,
+          showCheckmark: false,
+          onPressed: () {},
+        ),
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -594,40 +721,33 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
             if (!isSelecting) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: SearchBar(
-                  controller: _searchController,
-                  hintText: l10n.searchHint,
-                  leading: const Icon(Icons.search),
-                  trailing: [
-                    if (_searchQuery.isNotEmpty)
-                      IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      ),
-                  ],
-                  onChanged: (value) => setState(() => _searchQuery = value),
-                ),
+                child: _buildSearchBar(l10n),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilterChip(
-                    label: Text(l10n.filterFavourites),
-                    avatar: Icon(
-                      _showFavouritesOnly ? Icons.favorite : Icons.favorite_border,
-                      size: 16,
-                      color: _showFavouritesOnly ? Colors.red : null,
+                child: Row(
+                  children: [
+                    FilterChip(
+                      label: Text(l10n.filterFavourites),
+                      avatar: Icon(
+                        _showFavouritesOnly
+                            ? Icons.favorite
+                            : Icons.favorite_border,
+                        size: 16,
+                        color: _showFavouritesOnly ? Colors.red : null,
+                      ),
+                      selected: _showFavouritesOnly,
+                      showCheckmark: false,
+                      onSelected: (value) =>
+                          setState(() => _showFavouritesOnly = value),
                     ),
-                    selected: _showFavouritesOnly,
-                    showCheckmark: false,
-                    onSelected: (value) => setState(() => _showFavouritesOnly = value),
-                  ),
+                    const SizedBox(width: 8),
+                    _buildScopeChip(l10n),
+                  ],
                 ),
               ),
+              if (_searchScope == SearchScope.tags)
+                _buildTagRow(recipesAsync.valueOrNull ?? const []),
             ],
 
             // Recipe count sub-header

@@ -817,6 +817,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing imported — all recipes already exist.'**
   String get importAllDuplicates;
+
+  /// Tooltip of the chip that chooses what the search bar looks in
+  ///
+  /// In en, this message translates to:
+  /// **'Search in'**
+  String get searchScopeTooltip;
+
+  /// Search scope: names, descriptions, ingredients and tags
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get searchScopeAll;
+
+  /// Search scope: recipe names only
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get searchScopeName;
+
+  /// Search scope: ingredients only
+  ///
+  /// In en, this message translates to:
+  /// **'Ingredients'**
+  String get searchScopeIngredients;
+
+  /// Search scope: tags only
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get searchScopeTags;
+
+  /// Search bar hint when searching names only
+  ///
+  /// In en, this message translates to:
+  /// **'Search recipe names…'**
+  String get searchHintName;
+
+  /// Search bar hint when searching ingredients only
+  ///
+  /// In en, this message translates to:
+  /// **'Search ingredients…'**
+  String get searchHintIngredients;
+
+  /// Search bar hint when searching tags only; a list of all tags opens below
+  ///
+  /// In en, this message translates to:
+  /// **'Search or pick a tag…'**
+  String get searchHintTags;
+
+  /// Tooltip of the check button that confirms the tag being typed
+  ///
+  /// In en, this message translates to:
+  /// **'Add tag'**
+  String get tooltipAddTag;
+
+  /// Tooltip of the up arrow next to the servings field
+  ///
+  /// In en, this message translates to:
+  /// **'More servings'**
+  String get tooltipMoreServings;
+
+  /// Tooltip of the down arrow next to the servings field
+  ///
+  /// In en, this message translates to:
+  /// **'Fewer servings'**
+  String get tooltipFewerServings;
 }
 
 class _AppLocalizationsDelegate

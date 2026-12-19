@@ -681,6 +681,19 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
                           decoration: InputDecoration(
                             hintText: AppLocalizations.of(context)!.fieldServings,
                             border: const OutlineInputBorder(),
+                            // ▲/▼ arrows to change the number without typing.
+                            suffixIcon: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _servingsArrow(Icons.keyboard_arrow_up, 1,
+                                    AppLocalizations.of(context)!
+                                        .tooltipMoreServings),
+                                _servingsArrow(Icons.keyboard_arrow_down, -1,
+                                    AppLocalizations.of(context)!
+                                        .tooltipFewerServings),
+                              ],
+                            ),
                           ),
                           keyboardType: TextInputType.number,
                         ),
@@ -744,6 +757,42 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
   }
 
   // ---------------------------------------------------------------------------
+  // Servings arrows
+  // ---------------------------------------------------------------------------
+
+  /// Adds [delta] (+1 or −1) to the servings field.
+  ///
+  /// An empty or non-numeric field counts as 0 ("not set"). Going down never
+  /// goes below 0, and reaching 0 empties the field, which is how the form
+  /// stores "not set". Going up from "not set" gives 1.
+  void _stepServings(int delta) {
+    final current = int.tryParse(_servingsController.text.trim()) ?? 0;
+    final next = (current + delta).clamp(0, 999);
+    setState(() {
+      _isDirty = true;
+      _servingsController.text = next == 0 ? '' : '$next';
+    });
+  }
+
+  /// One small arrow button for the servings field.
+  ///
+  /// Kept compact (24 px tall) so two of them fit stacked inside the field's
+  /// height; the arrows are a quick shortcut, and typing still works.
+  Widget _servingsArrow(IconData icon, int delta, String tooltip) {
+    return SizedBox(
+      height: 24,
+      width: 36,
+      child: IconButton(
+        icon: Icon(icon, size: 20),
+        tooltip: tooltip,
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.compact,
+        onPressed: () => _stepServings(delta),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Tags chip-input
   // ---------------------------------------------------------------------------
 
@@ -793,7 +842,23 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
       ref.watch(recipeListProvider).valueOrNull ?? const [];
 
   /// The visible tags box: chips plus the inline text input.
+  ///
+  /// While text is typed, a ✓ button appears on the right to confirm the
+  /// tag. Typing a comma or pressing Enter still works too, but the button
+  /// makes it obvious that a tag has to be confirmed. The box is rebuilt on
+  /// every keystroke (ValueListenableBuilder) so the button appears and
+  /// disappears with the text.
   Widget _buildTagsBox() {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _tagInputController,
+      builder: (context, value, _) => _buildTagsBoxContent(
+        hasPendingText: value.text.trim().isNotEmpty,
+      ),
+    );
+  }
+
+  /// Body of [_buildTagsBox]; [hasPendingText] shows the ✓ button.
+  Widget _buildTagsBoxContent({required bool hasPendingText}) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _tagFocusNode.requestFocus,
@@ -803,6 +868,14 @@ class _RecipeEditScreenState extends ConsumerState<RecipeEditScreen> {
           labelText: AppLocalizations.of(context)!.fieldTags,
           border: const OutlineInputBorder(),
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          suffixIcon: hasPendingText
+              ? IconButton(
+                  icon: const Icon(Icons.check_circle,
+                      color: RecipyColors.accent),
+                  tooltip: AppLocalizations.of(context)!.tooltipAddTag,
+                  onPressed: () => _commitTag(_tagInputController.text),
+                )
+              : null,
         ),
         child: Wrap(
           spacing: 6,

@@ -102,6 +102,11 @@ It's best-effort: pages that build their content with JavaScript can't be parsed
 
 ### UI notes
 
+- **Search on the recipe list** has scopes (`SearchScope` / `recipeMatches()` in `features/recipes/domain/recipe_search.dart`): All (names, descriptions, ingredients and tags; the default), Name, Ingredients and Tags. They're picked from the chip next to Favourites. In the Tags scope, a scrollable row of every saved tag (`allTags()`) appears under the search bar. It was chosen over a dropdown because Flutter's autocomplete only refreshes its list when the text changes.
+- **Tapping outside a text field** closes the keyboard on every screen, through a root `GestureDetector` in `MaterialApp.router`'s `builder` (`main.dart`).
+- **Tag input:** a ✓ button appears in the tag box while text is typed. A comma or Enter also confirms a tag.
+- **Servings:** ▲/▼ arrows in the field; 0 means "not set" and empties the field.
+
 - **Typing suggestions** live in `shared/widgets/suggestion_field.dart` and are drawn from all saved recipes. They start after 3 characters (`kSuggestionMinChars`).
   - Tags: `suggestionsFor()` matches anywhere in the tag, ignoring case.
   - Ingredients: `ingredientCompletions()` completes only the word being typed, with ingredient names that stop before the first number. Words containing digits never trigger suggestions, and the user's own quantity is kept.

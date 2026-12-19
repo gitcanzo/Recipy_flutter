@@ -126,5 +126,16 @@
 
   "importSkippedOne": "1 ricetta saltata (nome duplicato).",
   "importSkippedMany": "{count} ricette saltate (nomi duplicati).",
-  "importAllDuplicates": "Nessuna ricetta importata — esistono già tutte."
+  "importAllDuplicates": "Nessuna ricetta importata — esistono già tutte.",
+  "searchScopeTooltip": "Cerca in",
+  "searchScopeAll": "Tutto",
+  "searchScopeName": "Nome",
+  "searchScopeIngredients": "Ingredienti",
+  "searchScopeTags": "Tag",
+  "searchHintName": "Cerca nei nomi delle ricette…",
+  "searchHintIngredients": "Cerca negli ingredienti…",
+  "searchHintTags": "Cerca o scegli un tag…",
+  "tooltipAddTag": "Aggiungi tag",
+  "tooltipMoreServings": "Più porzioni",
+  "tooltipFewerServings": "Meno porzioni"
 }

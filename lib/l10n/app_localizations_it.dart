@@ -460,4 +460,37 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get importAllDuplicates =>
       'Nessuna ricetta importata — esistono già tutte.';
+
+  @override
+  String get searchScopeTooltip => 'Cerca in';
+
+  @override
+  String get searchScopeAll => 'Tutto';
+
+  @override
+  String get searchScopeName => 'Nome';
+
+  @override
+  String get searchScopeIngredients => 'Ingredienti';
+
+  @override
+  String get searchScopeTags => 'Tag';
+
+  @override
+  String get searchHintName => 'Cerca nei nomi delle ricette…';
+
+  @override
+  String get searchHintIngredients => 'Cerca negli ingredienti…';
+
+  @override
+  String get searchHintTags => 'Cerca o scegli un tag…';
+
+  @override
+  String get tooltipAddTag => 'Aggiungi tag';
+
+  @override
+  String get tooltipMoreServings => 'Più porzioni';
+
+  @override
+  String get tooltipFewerServings => 'Meno porzioni';
 }

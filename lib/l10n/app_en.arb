@@ -359,5 +359,28 @@
   "@importSkippedMany": { "description": "Snackbar when multiple recipes were skipped during import due to duplicate titles", "placeholders": { "count": { "type": "int" } } },
 
   "importAllDuplicates": "Nothing imported — all recipes already exist.",
-  "@importAllDuplicates": { "description": "Snackbar when every recipe in an import file is a duplicate" }
+  "@importAllDuplicates": { "description": "Snackbar when every recipe in an import file is a duplicate" },
+
+  "searchScopeTooltip": "Search in",
+  "@searchScopeTooltip": { "description": "Tooltip of the chip that chooses what the search bar looks in" },
+  "searchScopeAll": "All",
+  "@searchScopeAll": { "description": "Search scope: names, descriptions, ingredients and tags" },
+  "searchScopeName": "Name",
+  "@searchScopeName": { "description": "Search scope: recipe names only" },
+  "searchScopeIngredients": "Ingredients",
+  "@searchScopeIngredients": { "description": "Search scope: ingredients only" },
+  "searchScopeTags": "Tags",
+  "@searchScopeTags": { "description": "Search scope: tags only" },
+  "searchHintName": "Search recipe names…",
+  "@searchHintName": { "description": "Search bar hint when searching names only" },
+  "searchHintIngredients": "Search ingredients…",
+  "@searchHintIngredients": { "description": "Search bar hint when searching ingredients only" },
+  "searchHintTags": "Search or pick a tag…",
+  "@searchHintTags": { "description": "Search bar hint when searching tags only; a list of all tags opens below" },
+  "tooltipAddTag": "Add tag",
+  "@tooltipAddTag": { "description": "Tooltip of the check button that confirms the tag being typed" },
+  "tooltipMoreServings": "More servings",
+  "@tooltipMoreServings": { "description": "Tooltip of the up arrow next to the servings field" },
+  "tooltipFewerServings": "Fewer servings",
+  "@tooltipFewerServings": { "description": "Tooltip of the down arrow next to the servings field" }
 }

@@ -455,4 +455,37 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get importAllDuplicates =>
       'Nothing imported — all recipes already exist.';
+
+  @override
+  String get searchScopeTooltip => 'Search in';
+
+  @override
+  String get searchScopeAll => 'All';
+
+  @override
+  String get searchScopeName => 'Name';
+
+  @override
+  String get searchScopeIngredients => 'Ingredients';
+
+  @override
+  String get searchScopeTags => 'Tags';
+
+  @override
+  String get searchHintName => 'Search recipe names…';
+
+  @override
+  String get searchHintIngredients => 'Search ingredients…';
+
+  @override
+  String get searchHintTags => 'Search or pick a tag…';
+
+  @override
+  String get tooltipAddTag => 'Add tag';
+
+  @override
+  String get tooltipMoreServings => 'More servings';
+
+  @override
+  String get tooltipFewerServings => 'Fewer servings';
 }
