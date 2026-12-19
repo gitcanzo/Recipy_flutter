@@ -6,6 +6,14 @@ Each entry says what was decided, why, and what it means for future work.
 
 ---
 
+## 2026-12-19: Every update must keep the user's data working
+
+**Decision:** no release may break the data an older version saved: the database, the photos, the settings or older `.recipy` files. Every change is checked for this before release. The concrete rules are in `CLAUDE.md` ("Rule: every update must keep the user's data working").
+
+**Why:** the user asked for this as a standing rule. All data lives only on the device: there are no accounts and no cloud copy, and updates are installed over the old app. If a new version can't read the old database, the recipes are lost, unless the user happened to make a manual export.
+
+**Consequences:** schema changes only go through `onUpgrade` steps, decoders keep accepting older formats, and file locations and keys stay the same. Changes to the database, `RecipeRepository`, the models, or the photo or cleanup code get an install-over-the-old-version check before release.
+
 ## 2026-12-17: Ingredient suggestions complete the last word; no list of units
 
 **Decision:** while typing an ingredient, suggestions complete only the word being typed, from 3 letters. Words containing digits never trigger them. Everything typed before that word, such as the quantity and unit, is kept as typed. Suggested names stop before the first number in the other recipe's line.

@@ -2,7 +2,7 @@ name: recipy
 description: "A personal recipe manager with local storage and sharing."
 publish_to: 'none'
 
-version: 0.5.1+9
+version: 0.6.0+10
 
 environment:
   sdk: ^3.11.5

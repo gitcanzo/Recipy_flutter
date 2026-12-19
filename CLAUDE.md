@@ -4,6 +4,16 @@ A personal recipe manager. All data is stored locally on the device: no accounts
 
 **Decisions and the reasons for them are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).** Read it before proposing changes to the architecture or platforms. Add an entry there whenever a decision is made or changed, and keep this file up to date when the code structure, commands or conventions change.
 
+## Rule: every update must keep the user's data working
+
+**Every new version must open, read and keep everything an older version saved: the database, the photos and the settings.** Updates are installed over the old app, and there is no cloud copy, so a broken database means lost recipes. Check this for every change, not only for changes that look like database work. Why: see [docs/DECISIONS.md](docs/DECISIONS.md), 2026-12-19.
+
+- **Database schema:** only change it through a new `if (oldVersion < N)` step in `onUpgrade` (see "Database schema changes" below). Don't drop or rename columns, and don't change what an existing column's values mean.
+- **Stored values:** new code must still read every format older versions wrote, for example the flat ingredient list from before ingredient groups. Add new fields with a safe default for rows that don't have them.
+- **Files and locations:** don't rename or move `recipy.db`, `recipe_images/` or the shared_preferences keys.
+- **`.recipy` files** exported by older versions must still import.
+- **Test it:** `test/database_upgrade_test.dart` builds a database of every older schema version, exactly as that version created it, and checks that the current code opens it with every recipe and field intact and can write to it. Keep a test in `test/recipe_format_test.dart` for each older stored or `.recipy` format. Before releasing a change that touches the database, `RecipeRepository`, the models in `domain/` or the photo or cleanup code, install the new build over the previous release (on Android, install the APK over the old app without uninstalling), with real recipes in it, and check that every recipe and photo is still there.
+
 ## Platforms
 
 - **Android:** the main target, API 28 and up.
@@ -37,7 +47,7 @@ Always build Android releases split. Flutter adds 2000 to the build number for t
 ### Releasing
 
 There is no CI: releases are built on the dev PC and uploaded by hand.
-1. Raise `version:` in `pubspec.yaml`, then commit and push.
+1. Check that the update keeps the user's data working (see the rule at the top of this file). Then raise `version:` in `pubspec.yaml`, commit and push.
 2. Delete `build/flutter_assets/kernel_blob.bin` if it exists. Then run `flutter build apk --release --split-per-abi` and `flutter build windows --release`.
    - Why: debug runs (`flutter run`) put this ~100 MB file into `build/flutter_assets/`, a folder that debug and release builds share. `flutter build windows --release` copies that folder into the release without removing the stale file, which made the Windows release 141 MB instead of 41 MB.
    - `flutter clean` also works, but then the next build starts from scratch and takes longer.
@@ -79,7 +89,7 @@ lib/
 - **Reloading the recipe list never switches back to "loading".** `RecipeListNotifier._refresh` keeps showing the current list until the new one arrives, so the list doesn't flash or lose its scroll position.
 - **Photos** are stored as JPEG files in `<app documents>/recipe_images/`, and only their paths are kept in the database. `compressImage` (`shared/utils/image_utils.dart`) shrinks them to 1200px on the longest side. Android uses `flutter_image_compress`, which is native and fast. Desktop uses the pure-Dart `image` package in a background isolate, because `flutter_image_compress` has no Windows or Linux version. `RecipeRepository` deletes a photo file when its recipe is deleted or the photo is replaced, but only if the file is in `recipe_images/` and no other recipe uses it. On every app start, `deleteUnusedImages()` also removes leftover photos that no recipe uses, for example from cancelled imports or from before automatic deletion existed. It matches photos to recipes by file name, skips files changed in the last 24 hours, and deletes nothing if the database has no recipes.
 - **Flutter rather than native Kotlin.** One codebase covers Android, Windows and Linux. A rewrite was considered and rejected in December 2026.
-- **Database schema changes:** raise `version` in `RecipeRepository` and add an `if (oldVersion < N)` step in `onUpgrade`. Never edit `onCreate` alone, or existing users' databases won't be updated.
+- **Database schema changes:** raise `version` in `RecipeRepository` and add an `if (oldVersion < N)` step in `onUpgrade`. Never edit `onCreate` alone, or existing users' databases won't be updated. Then add the version you are leaving to `oldSchemas` in `test/database_upgrade_test.dart`, so the upgrade from it is tested too.
 - **Ingredient groups** are stored as JSON in the existing `ingredients` column, so no schema change was needed. The decoders also accept the older flat list of strings. Keep that backward compatibility in both `fromSqlite` and `fromJson`.
 
 ### Sharing: `.recipy` files
@@ -105,7 +115,9 @@ It's best-effort: pages that build their content with JavaScript can't be parsed
 - **Search on the recipe list** has scopes (`SearchScope` / `recipeMatches()` in `features/recipes/domain/recipe_search.dart`): All (names, descriptions, ingredients and tags; the default), Name, Ingredients and Tags. They're picked from the chip next to Favourites. In the Tags scope, a scrollable row of every saved tag (`allTags()`) appears under the search bar. It was chosen over a dropdown because Flutter's autocomplete only refreshes its list when the text changes.
 - **Tapping outside a text field** closes the keyboard on every screen, through a root `GestureDetector` in `MaterialApp.router`'s `builder` (`main.dart`).
 - **Tag input:** a filled "+" button appears in the tag box while text is typed. A comma or Enter also confirms a tag. (A bare green ✓ icon was tried first, but it read as "tag accepted" rather than as a button.)
-- **Filter chips** on the recipe list (Favourites, search scope, tag row) use their own chip theme (`_filterChipTheme`): off is transparent with a border, on is solid `accent2` with light text. The app-wide chip theme paints every chip sage, so on and off looked the same.
+- **App bar wordmark** (`assets/images/wordmark.png`) is cropped to its visible pixels left and right, so with the app bar's standard 16 px title spacing it lines up with the search bar. If the image is ever replaced, crop it the same way, or a see-through margin pushes the logo away from the edge.
+- **List view rows** (`RecipeListTile`) are 84 px tall, with the text centred vertically and a 64 px photo thumbnail on the right (a tinted dish icon when there's no photo). The thumbnail is decoded at a small size (`cacheWidth`) so a long list doesn't load every full-size photo into memory.
+- **Filter chips** on the recipe list (Favourites, search scope, tag row) use their own chip theme (`_filterChipTheme`): off is transparent with a border, on is solid `accent` (the + button's green) with light text; the Favourites heart stays red when on. The app-wide chip theme paints every chip sage, so on and off looked the same.
 - **Servings:** ▲/▼ arrows in the field; 0 means "not set" and empties the field.
 
 - **Typing suggestions** live in `shared/widgets/suggestion_field.dart` and are drawn from all saved recipes. They start after 3 characters (`kSuggestionMinChars`).
@@ -129,5 +141,5 @@ It's best-effort: pages that build their content with JavaScript can't be parsed
 
 ## Known gaps
 
-- Tests cover the data formats, the JSON-LD parser and photo shrinking on desktop. There are no tests for the screens, or for the GialloZafferano and HTML-pattern parsers.
+- Tests cover the data formats, upgrades from every older database version, the JSON-LD parser and photo shrinking on desktop. There are no tests for the screens, or for the GialloZafferano and HTML-pattern parsers.
 - `README.md` is still the default Flutter template.

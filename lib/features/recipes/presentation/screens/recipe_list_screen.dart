@@ -256,14 +256,15 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
   /// The app-wide chip theme paints every chip sage, which suits plain tag
   /// chips but made "off" filters look already on, and Material's default
   /// selected colour is a near-identical sage. Here "off" is transparent with
-  /// a thin border (as in BRAND.md) and "on" is a solid dark-green fill with
-  /// light text, so the state is obvious at a glance.
+  /// a thin border (as in BRAND.md) and "on" is a solid accent-green fill
+  /// (the same green as the + button) with light text, so the state is
+  /// obvious at a glance.
   ChipThemeData _filterChipTheme(BuildContext context) {
     final base = ChipTheme.of(context);
     return base.copyWith(
       color: WidgetStateProperty.resolveWith((states) =>
           states.contains(WidgetState.selected)
-              ? RecipyColors.accent2
+              ? RecipyColors.accent
               : Colors.transparent),
       side: WidgetStateBorderSide.resolveWith((states) =>
           states.contains(WidgetState.selected)
@@ -773,7 +774,11 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen>
                               ? Icons.favorite
                               : Icons.favorite_border,
                           size: 16,
-                          color: _filterIconColor(_showFavouritesOnly),
+                          // Red heart when on, as the user prefers it to
+                          // the light icon colour of the other filter chips.
+                          color: _showFavouritesOnly
+                              ? Colors.red
+                              : _filterIconColor(false),
                         ),
                         selected: _showFavouritesOnly,
                         showCheckmark: false,
